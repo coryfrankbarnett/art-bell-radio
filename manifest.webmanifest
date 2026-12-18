@@ -1,56 +1,16 @@
 {
-  "name": "Art Bell Tapes",
-  "short_name": "Art Bell Tapes",
-  "description": "Art Bell's shows from the Internet Archive: Coast to Coast AM, Dreamland, Ghost to Ghost, Dark Matter and Midnight in the Desert.",
+  "name": "Overnight",
+  "short_name": "Overnight",
+  "description": "Every night Art Bell was on air, as one long log.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#E8E9EB",
+  "theme_color": "#E8E9EB",
   "icons": [
-    {
-      "src": "brand/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "brand/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "brand/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
-  ],
-  "id": "./",
-  "shortcuts": [
-    {
-      "name": "Resume",
-      "short_name": "Resume",
-      "url": "./?go=resume",
-      "icons": [
-        {
-          "src": "brand/icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    },
-    {
-      "name": "Tonight’s shows",
-      "short_name": "Tonight",
-      "url": "./?go=tonight",
-      "icons": [
-        {
-          "src": "brand/icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
-    }
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

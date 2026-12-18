@@ -66,40 +66,6 @@ function nameParts(e){
 }
 function headOf(e){ return nameParts(e).head; }
 function topicOf(e){ return nameParts(e).topic; }
-const MOTIF_KEYS = [
-  [/ufo|alien|abduct|saucer|roswell|reptil|contact|extraterr|\bet\b|greys?\b|hybrid/i, 'saucer'],
-  [/bigfoot|sasquatch|cryptid|yeti|creature|monster|chupacabra|mothman|skinwalker|dogman|werewolf|loch ness/i, 'peaks'],
-  [/ghost|haunt|spirit|paranormal|demon|possess|exorc|poltergeist|afterlife|near.death|\bnde\b|angel|shadow people|medium/i, 'arches'],
-  [/area 51|government|conspir|military|secret|\bcia\b|\bnsa\b|black ops|groom lake|lazar|whistle|cover.?up|mind control|ultra|chemtrail|new world order|surveil/i, 'grid'],
-  [/space|mars|moon|stars?\b|comet|hale|bopp|cosmo|astro|nasa|asteroid|galax|universe|physics|quantum|planet x|nibiru/i, 'stars'],
-  [/earth|quake|climate|weather|pole shift|flood|volcan|solar|storm|tsunami|disaster|apocal|end times|2012|superstorm/i, 'horizon'],
-  [/time|prophe|predict|future|y2k|nostrad|remote view|psychic|precog|dream|vision/i, 'rings'],
-  [/open lines|caller|phone/i, 'halftone']
-];
-const MOTIFS = ['saucer','peaks','arches','grid','stars','horizon','rings','halftone','stripes','quarters','split'];
-const TOPIC_MOTIF = [
-  [/^(bigfoot|yeti|skunk ape|cryptozoology|dogman)$/i, ['footprint']], [/^(mothman|thunderbird)$/i, ['wings']], [/^(chupacabra|skinwalkers|werewolves|vampires)$/i, ['wings','peaks']],
-  [/mel's hole|hollow earth|underground bases|dulce/i, ['hole']], [/crop circles/i, ['crop']], [/black triangles|phoenix lights/i, ['triangle']],
-  [/starchild skull|crystal skulls/i, ['skull']], [/^(ghosts|hauntings|poltergeists|evp|shadow people|ghost to ghost)$/i, ['ghost','arches']],
-  [/^(demons|possession|exorcism|occult|witchcraft|satanism|angels|miracles|stigmata|vatican|fatima)$/i, ['candle']],
-  [/remote viewing|psychics|telepathy|mediums|astral projection/i, ['eye']], [/time travel|time slips|parallel universes|prophecy|nostradamus|predictions|y2k/i, ['clock','rings']],
-  [/pyramids|sphinx|egypt|atlantis|lemuria|maya|anunnaki|sumer|ancient astronauts|stonehenge|giants/i, ['pyramid']],
-  [/^(mars|the moon|apollo|nasa|seti|space)$/i, ['moon','stars']], [/comets|asteroids|hale-bopp|planet x/i, ['comet']],
-  [/earthquakes|volcanoes|tsunamis|earth changes|pole shift/i, ['quake','horizon']], [/hurricanes|weather|superstorm|climate|solar activity/i, ['storm']],
-  [/genetics|cloning|viruses|vaccines|pandemics|hybrids/i, ['helix']], [/free energy|zero-point|anti-gravity|tesla|cold fusion|nuclear|nanotechnology/i, ['atom']],
-  [/abductions|greys|ufos|roswell|disclosure|contactees|implants|reptilians|men in black/i, ['saucer','triangle']],
-  [/area 51|mj-12|conspiracies|mind control|mk-ultra|chemtrails|haarp|surveillance|new world order|illuminati/i, ['grid']],
-  [/open lines|ham radio|shortwave|numbers stations|pirate radio|wild card/i, ['tower','halftone']]
-];
-function motifFromTopics(e){
-  const h = hashStr(e.id + 'v');
-  for(const tags of [(e.tags || []).slice(0, 8), (e.ment || []).slice(0, 4)]){
-    if(!tags.length) continue;
-    for(const [re, opts] of TOPIC_MOTIF) if(tags.some(t => re.test(t))) return opts[h % opts.length];
-  }
-  return null;
-}
-const TITLE_MOTIF = [[/mel'?s hole/i,'hole'],[/bigfoot|sasquatch|yeti/i,'footprint'],[/mothman/i,'wings'],[/crop circle/i,'crop'],[/triangle/i,'triangle'],[/skull/i,'skull'],[/pyramid|egypt|atlantis/i,'pyramid'],[/remote view|psychic/i,'eye'],[/time travel|time machine/i,'clock'],[/exorcis|possess|demon/i,'candle'],[/ghost/i,'ghost'],[/comet|hale.?bopp|asteroid/i,'comet'],[/earthquake|quake/i,'quake'],[/weather|storm|hurricane/i,'storm'],[/clon|genetic|virus/i,'helix'],[/open lines/i,'tower']];
 function hashStr(str){ let h = 2166136261; for(let i = 0; i < str.length; i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function normaliseShow(s){
   const l = s.toLowerCase();
@@ -328,12 +294,6 @@ function tidyTitles(){
     e.title = titleCase(t);
   });
 }
-function motifPick(e){
-  for(const [re, m] of TITLE_MOTIF) if(re.test(e.title)) return m;
-  const t = motifFromTopics(e); if(t) return t;
-  for(const [re, m] of MOTIF_KEYS) if(re.test(e.title)) return m;
-  return MOTIFS[hashStr(e.id + 'm') % MOTIFS.length];
-}
 const PROG = { 'Coast to Coast AM':'cc', 'Dreamland':'dl', 'Ghost to Ghost':'gg', 'Dark Matter':'dm', 'Midnight in the Desert':'md' };
 
 const lib = read('library.json');
@@ -367,7 +327,7 @@ const out = episodes.map(e => {
   const { head, topic } = nameParts(e);
   const pm = ((e.title.match(partRx) || e.file.match(partRx)) || [])[2] || '';
   const alts = (ALTS.get(e.date + '|' + e.show + '|' + pm) || []).filter(a => !(a.item === e.item && a.file === e.file) && (!e.length || !a.length || Math.abs(a.length - e.length) / e.length < .2)).slice(0, 4);
-  const o = { i: ix(e.item), f: e.file, d: e.date, s: PROG[e.show], t: e.title, h: head, p: topic, l: Math.round(e.length) || 0, z: e.size || 0, n: e.no, k: motifPick(e) };
+  const o = { i: ix(e.item), f: e.file, d: e.date, s: PROG[e.show], t: e.title, h: head, p: topic, l: Math.round(e.length) || 0, z: e.size || 0, n: e.no };
   if(e.pno) o.pn = e.pno;
   if(e.guests && e.guests.length) o.g = e.guests;
   if(e.tags && e.tags.length) o.tg = e.tags.slice(0, 14);
