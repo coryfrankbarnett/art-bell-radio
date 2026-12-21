@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=200">
+<link rel="stylesheet" href="app.css?v=210">
 <script>
   try{ var t = ((JSON.parse(localStorage.getItem('ovn2') || '{}').prefs) || {}).theme || 'dark';
     if(t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -34,7 +34,7 @@
 <div id="dock">
   <button type="button" id="mini" hidden aria-label="Open the player">
     <span class="mini-art"></span>
-    <span class="mini-tx"><b class="mini-t"></b><small class="mini-s"></small></span>
+    <span class="mini-tx"><b class="mini-t"></b><small class="mini-s"><i class="lamp" aria-hidden="true">On air</i><span></span></small></span>
     <span class="mini-b" id="miniPlay" role="button" aria-label="Play"></span>
     <span class="mini-b" id="miniFwd" role="button" aria-label="Skip forward"></span>
     <i class="mini-bar"><i></i></i>
@@ -48,7 +48,7 @@
 </div>
 
 <section id="player" aria-label="Now playing" aria-hidden="true">
-  <div class="pl-grab"><button type="button" data-do="closePlayer" aria-label="Close the player"></button></div>
+  <div class="pl-grab"><button type="button" data-do="closePlayer" aria-label="Close the player"></button><i class="lamp" aria-hidden="true">On air</i></div>
   <div class="pl-art"></div>
   <div class="pl-info">
     <div class="pl-tx"><h2 class="pl-title"></h2><p class="pl-sub"></p></div>
@@ -75,6 +75,6 @@
 <section id="sheet" role="dialog" aria-modal="true" aria-hidden="true"><div class="sh-grab"></div><div class="sh-body"></div></section>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=200" defer></script>
+<script src="app.js?v=210" defer></script>
 </body>
 </html>

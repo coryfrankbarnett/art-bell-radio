@@ -47,16 +47,19 @@ const LOOK = {
   night:{ m:'crescent', p:[['navy','sun','pink'],['cobalt','sun','mint'],['plum','sun','tang']] }
 };
 
-function posterSVG(kind, seed){
+function posterSVG(kind, seed, layout){
   const L = LOOK[kind] || LOOK.night, pal = L.p[seed % L.p.length].map(k => PAL[k]);
   const bg = pal[0], c = { a:pal[1], w:'#FFFFFF', i:PAL.ink };
   if(bg === PAL.sun || bg === PAL.mint || bg === PAL.lilac || bg === PAL.tang || bg === PAL.pink) c.i = PAL.navy;
-  const v = (seed >> 3) % 4;
-  const sun = v === 0 ? `<circle cx="232" cy="62" r="34" fill="${pal[2]}"/>` : v === 1 ? `<circle cx="58" cy="58" r="28" fill="${pal[2]}"/>` : v === 2 ? `<circle cx="250" cy="250" r="120" fill="${shade(bg, .14)}"/>` : '';
+  const v = (seed >>> 3) % 4;
+  const sun = layout && v === 1 ? `<circle cx="244" cy="54" r="26" fill="${pal[2]}"/>` : v === 0 ? `<circle cx="232" cy="62" r="34" fill="${pal[2]}"/>` : v === 1 ? `<circle cx="58" cy="58" r="28" fill="${pal[2]}"/>` : v === 2 ? `<circle cx="250" cy="250" r="120" fill="${shade(bg, .14)}"/>` : '';
   const ground = ['saucer','foot','pyramid','tower','crescent','comet'].includes(L.m) && v !== 2
     ? `<path d="M0 238 L52 208 86 228 140 190 196 226 238 204 300 232 V300 H0Z" fill="${shade(bg, .32)}"/>` : '';
   const stars = ['crescent','comet','saucer','planet','blackhole'].includes(L.m) ? [0,1,2,3,4].map(i => { const h = (seed * (i + 7) * 2654435761) >>> 0; return `<circle cx="${20 + h % 260}" cy="${16 + (h >> 9) % 110}" r="${1.6 + (h >> 17) % 3}" fill="#fff" opacity=".85"/>`; }).join('') : '';
-  const sc = [1, .9, 1.06, .96][(seed >> 6) % 4], dx = [0, -16, 14, 0][(seed >> 8) % 4], tf = `translate(${150 + dx} 170) scale(${sc}) translate(-150 -170)`;
+  let sc = [1, .9, 1.06, .96][(seed >>> 6) % 4], dx = [0, -16, 14, 0][(seed >>> 8) % 4], dy = 0;
+  if(layout === 'hero'){ sc = .74; dx = 62; dy = 58; }          // leaves the top left clear for a title
+  if(layout === 'banner'){ sc = .7; dx = 88; dy = 14; }         // leaves the left side clear
+  const tf = `translate(${150 + dx} ${170 + dy}) scale(${sc}) translate(-150 -170)`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice"><rect width="300" height="300" fill="${bg}"/>${stars}${sun}${ground}<g transform="${tf}">${MOTIF[L.m](c)}</g></svg>`;
 }
 function posterBg(kind, seed){ const L = LOOK[kind] || LOOK.night; return PAL[L.p[seed % L.p.length][0]]; }
@@ -168,10 +171,39 @@ function prepare(cat){
 const total = e => e.parts.reduce((a, p) => a + (p.len || 0), 0) || e.length;
 
 /* ================= Posters for shows, collections and programmes ================= */
-const poster = (look, seed, cls = '') => `<span class="post ${cls}" aria-hidden="true">${posterSVG(look, seed)}</span>`;
+const poster = (look, seed, cls = '', layout) => `<span class="post ${cls}" aria-hidden="true">${posterSVG(look, seed, layout)}</span>`;
+const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const inkOn = bg => lum(bg) > .32 ? '#0A0A14' : '#FFFFFF';   // dark type on light posters, white on dark ones
+const colSeed = k => hashStr(k) + 1, progSeed = p => hashStr(p) + 2;
 const epPoster = e => poster(e.look, e.seed);
-const colPoster = k => poster(k, hashStr(k) + 1);
-const progPoster = p => poster(PROGS[p].look, hashStr(p) + 2);
+const colPoster = (k, layout) => poster(k, colSeed(k), '', layout);
+const progPoster = (p, layout) => poster(PROGS[p].look, progSeed(p), '', layout);
+
+/* ================= A description for every show, written from the facts we hold ================= */
+const listJoin = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+// subject labels read naturally mid-sentence: "talk turns to ghosts, Mars and remote viewing"
+const PROPER = new Set(['Mars','Roswell','Atlantis','Lemuria','Egypt','Hoagland','Montauk','Bigfoot','Nostradamus','Tesla','Sphinx','Stonehenge','Vatican','Fatima','Jesus','Waco','Dulce','Kecksburg','Rendlesham','Chupacabra','Mothman','Sumer','Anunnaki','Maya','Illuminati','Yeti','Loch Ness','Skunk Ape','Planet X','Hale-Bopp','Phoenix Lights','Area 51','Philadelphia Experiment','New World Order','Men in Black','The Moon','The Bible','Y2K','Dogman','Thunderbird','Apollo','Shroud of Turin','Bermuda Triangle','Oklahoma City','Open Lines','Ghost to Ghost']);
+const inline = t => PROPER.has(t) || /[A-Z]{2}|\d/.test(t) ? t.replace(/^The /, 'the ') : t.charAt(0).toLowerCase() + t.slice(1);
+const cleanTag = t => !/[’']s\b/.test(t) && t.split(/\s+/).length <= 3 && t.length <= 28;
+function describe(e){
+  const pick = (arr, salt) => arr[(e.seed >>> salt) % arr.length];
+  const g = e.guests.slice(0, 3), who = listJoin(g), many = g.length > 1;
+  const topic = e.what && !g.some(x => e.what.includes(x)) ? e.what : (e.who !== who && !g.includes(e.who) ? e.who : '');
+  const open = /open lines/i.test(e.title);
+  let first;
+  if(e.prog === 'gg') first = `Halloween on the air: the lines open for listeners’ own ghost stories${g.length ? `, with ${who}` : ''}.`;
+  else if(open && !g.length){ const theme = [e.who, e.what].find(x => x && !/^open lines$/i.test(x)); first = theme ? `Art opens the phone lines${/line$/i.test(theme) ? ' with the ' + theme : ': ' + theme}.` : 'Art opens the phone lines and takes calls on whatever comes.'; }
+  else if(g.length && topic) first = pick([`${who} join${many ? '' : 's'} Art to talk about ${topic}.`, `Art is joined by ${who}, on ${topic}.`, `${who} ${many ? 'are' : 'is'} Art’s guest${many ? 's' : ''} for a night on ${topic}.`], 2);
+  else if(g.length) first = pick([`${who} join${many ? '' : 's'} Art for the night.`, `A night with ${who}.`], 2);
+  else if(topic) first = `A night on ${topic}${e.what && e.what !== topic ? ': ' + e.what : ''}.`;
+  else first = `A night of ${PROGS[e.prog].name}.`;
+  const more = [...new Set(e.subjects.concat(e.tags))].filter(t => !e.guests.includes(t) && !/open lines|ghost to ghost|halloween/i.test(t) && !first.toLowerCase().includes(t.toLowerCase()) && cleanTag(t) && (PROPER.has(t) || t.split(/\s+/).filter(w => /^[A-Z]/.test(w)).length < 2)).slice(0, 4).map(inline);
+  const second = more.length ? pick([`Along the way: ${listJoin(more)}.`, `Also on the night: ${listJoin(more)}.`, `Talk turns to ${listJoin(more)}.`], 5) : '';
+  let when = '';
+  if(e.date.length === 10){ const d = new Date(e.date + 'T12:00:00Z'); when = `Broadcast ${WEEKDAYS[d.getUTCDay()]} ${niceDate(e.date, true)}.`; }
+  return [first, second, when].filter(Boolean).join(' ');
+}
 
 /* ================= Search: titles and guests, plus every word said on air ================= */
 let IDX = null, IDXP = null; const SHARDS = new Map();
@@ -349,13 +381,13 @@ function renderListen(p){
   const now = new Date();
   p.sc.innerHTML = `<div class="big-t"><h1>Listen</h1><button type="button" class="round" data-do="settings" aria-label="Settings">${IC.gear}</button></div>
     ${ios && !home && st.hint ? `<div class="hint"><div><b>Add it to your Home Screen</b>Tap ${IC.share} Share in Safari, then Add to Home Screen. It opens full screen and plays with the phone locked.</div><button type="button" class="x" data-do="hideHint" aria-label="Hide">${IC.x}</button></div>` : ''}
-    <div class="heroes" id="heroes">${heroes.map(c => `<button type="button" class="hero" data-do="col" data-col="${c.k}">${colPoster(c.k)}<span class="tx"><small>Collection</small><b>${esc(c.name)}</b><span>${plural(BYCOL[c.k].length, 'night')}. ${esc(c.blurb)}</span></span><span class="go" aria-hidden="true">${IC.play}</span></button>`).join('')}</div>
+    <div class="heroes" id="heroes">${heroes.map(c => `<button type="button" class="hero" data-do="col" data-col="${c.k}" style="--ink:${inkOn(posterBg(c.k, colSeed(c.k)))}">${colPoster(c.k, 'hero')}<span class="tx"><small>Collection</small><b>${esc(c.name)}</b><span>${esc(c.blurb)}</span></span><span class="foot"><span>${plural(BYCOL[c.k].length, 'night')}</span><span class="go" aria-hidden="true">${IC.play}</span></span></button>`).join('')}</div>
     <div class="dots" aria-hidden="true">${heroes.map((c, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
     ${cont.length ? `<div class="sec"><div class="sec-h"><h2>Pick up where you left off</h2></div><div class="shelf">${cont.map(e => cardHTML(e)).join('')}</div></div>` : ''}
     ${q.length ? `<div class="sec"><div class="sec-h"><h2>Up Next</h2><button type="button" data-do="tab" data-tab="library">See all</button></div><div class="shelf">${q.slice(0, 10).map(e => cardHTML(e)).join('')}</div></div>` : ''}
     ${tn.list.length ? `<div class="sec"><div class="sec-h"><h2>${tn.exact ? 'On this night' : 'Nearest night'}</h2><button type="button" data-do="list" data-list="tonight">See all</button></div><p class="sec-p">${tn.exact ? `${now.getDate()} ${MONTHS[now.getMonth()]}, in ${plural(tn.list.length, 'year')} of Art on air` : `Nothing from ${now.getDate()} ${MONTHS[now.getMonth()]}, so here’s ${niceDate(tn.list[0].date, true).replace(/ \d{4}$/, '')}`}</p><div class="shelf">${tn.list.map(e => cardHTML(e)).join('')}</div></div>` : ''}
     ${shelves.map(c => `<div class="sec"><div class="sec-h"><h2>${esc(c.name)}</h2><button type="button" data-do="col" data-col="${c.k}">See all</button></div><div class="shelf">${chrono(daily(BYCOL[c.k], 12, c.k)).map(e => cardHTML(e)).join('')}</div></div>`).join('')}
-    <div class="sec"><div class="sec-h"><h2>Programmes</h2></div><div class="grid progs">${progTiles()}</div></div>`;
+    <div class="sec"><div class="sec-h"><h2>Programmes</h2></div><div class="shelf">${PROG_ORDER.map(c => `<button type="button" class="pcard" data-do="prog" data-prog="${c}" style="--ink:${inkOn(posterBg(PROGS[c].look, progSeed(c)))}">${progPoster(c, 'banner')}<span class="tx"><b>${esc(PROGS[c].name)}</b><small>${plural(EPS.filter(e => e.prog === c).length, 'night')}</small></span></button>`).join('')}</div></div>`;
   p.sc.scrollTop = keep;
   const hs = $('#heroes', p.sc), dots = $$('.dots i', p.sc);
   hs.addEventListener('scroll', () => { const i = Math.round(hs.scrollLeft / (hs.firstElementChild.offsetWidth + 12)); dots.forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive:true });
@@ -391,6 +423,7 @@ function guestList(box){
 /* Lists: a collection, a programme, a year, a guest */
 function listPage({ title, head, list, chips }){
   const p = page({ title, back:backLabel(), over:!!head.over });
+  if(head.ink) p.el.style.setProperty('--navink', head.ink);
   let f = '';
   p.render = () => {
     const shown = f && chips ? list.filter(e => chips.match(e, f)) : list;
@@ -402,8 +435,9 @@ function listPage({ title, head, list, chips }){
   p.render(); push(p);
 }
 const yearChips = list => { const ys = [...new Set(list.map(e => e.year).filter(Boolean))]; return ys.length > 1 ? { html:f => ys.map(y => `<button type="button" class="chip${f === y ? ' on' : ''}" data-chip="${y}">${y}</button>`).join(''), match:(e, y) => e.year === y } : null; };
-function openCol(k){ const c = COL[k], list = BYCOL[k]; listPage({ title:c.name, list, chips:yearChips(list), head:{ over:true, html:`<div class="col-art">${colPoster(k)}<div class="tx"><h1>${esc(c.name)}</h1><p>${esc(c.blurb)}</p></div></div>` } }); }
-function openProg(code){ const P = PROGS[code], list = EPS.filter(e => e.prog === code); listPage({ title:P.name, list, chips:yearChips(list), head:{ over:true, html:`<div class="col-art">${progPoster(code)}<div class="tx"><h1>${esc(P.name)}</h1><p>${esc(P.about)}</p></div></div>` } }); }
+const span = list => { const y = list.map(e => e.year).filter(Boolean).sort(); return y.length ? (y[0] === y[y.length - 1] ? y[0] : `${y[0]} to ${y[y.length - 1]}`) : ''; };
+function openCol(k){ const c = COL[k], list = BYCOL[k]; listPage({ title:c.name, list, chips:yearChips(list), head:{ over:true, ink:inkOn(posterBg(k, colSeed(k))), html:`<div class="col-art" style="--ink:${inkOn(posterBg(k, colSeed(k)))}">${colPoster(k, 'banner')}<div class="tx"><small>Collection</small><h1>${esc(c.name)}</h1><p>${esc(c.blurb)}. ${plural(list.length, 'night')}, ${span(list)}.</p></div></div>` } }); }
+function openProg(code){ const P = PROGS[code], list = EPS.filter(e => e.prog === code); listPage({ title:P.name, list, chips:yearChips(list), head:{ over:true, ink:inkOn(posterBg(P.look, progSeed(code))), html:`<div class="col-art" style="--ink:${inkOn(posterBg(P.look, progSeed(code)))}">${progPoster(code, 'banner')}<div class="tx"><small>Programme</small><h1>${esc(P.name)}</h1><p>${esc(P.about)} ${plural(list.length, 'night')}, ${span(list)}.</p></div></div>` } }); }
 function openYear(y){ const list = EPS.filter(e => e.year === y), ps = PROG_ORDER.filter(c => list.some(e => e.prog === c));
   listPage({ title:y, list, head:{ html:`<div class="big-t"><h1>${y}</h1></div>` }, chips:ps.length > 1 ? { html:f => ps.map(c => `<button type="button" class="chip${f === c ? ' on' : ''}" data-chip="${c}">${esc(PROGS[c].short)}</button>`).join(''), match:(e, c) => e.prog === c } : null }); }
 function openGuest(g){ const list = chrono(GUESTS.get(g) || []); listPage({ title:g, list, head:{ html:`<div class="big-t"><h1>${esc(g)}</h1></div>` } }); }
@@ -412,15 +446,17 @@ function openTonight(){ const tn = tonight(); listPage({ title:'On this night', 
 /* ================= One show ================= */
 function openShow(e, found){
   const p = page({ title:e.who, back:backLabel(), over:true });
+  p.el.style.setProperty('--navink', inkOn(posterBg(e.look, e.seed)));
   p.live = p.redraw = () => draw();
   const draw = () => {
     const cur = audio.dataset.id === e.id, live = cur && !audio.paused, pos = st.pos[e.id];
     const label = live ? 'Pause' : cur ? 'Resume' : going(e.id) ? `Resume, ${dur(pos.d - pos.t)} left` : played(e.id) ? 'Play again' : 'Play';
-    const subj = [...new Set(e.subjects.concat(e.tags.filter(t => !e.guests.includes(t))))].slice(0, 16);
+    const subj = [...new Set(e.subjects.concat(e.tags.filter(t => !e.guests.includes(t) && cleanTag(t))))].slice(0, 14);
     const more = e.cols[0] ? BYCOL[e.cols[0]].filter(x => x.id !== e.id) : [];
     const y = p.sc.scrollTop;
-    p.sc.innerHTML = `<div class="show-art">${epPoster(e)}</div>
-      <div class="show-head"><small>${esc(PROGS[e.prog].name)}</small><h1>${esc(e.who)}</h1>${e.what ? `<p>${esc(e.what)}</p>` : ''}</div>
+    const bg = posterBg(e.look, e.seed);
+    p.sc.innerHTML = `<div class="show-top" style="--c:${bg}">${epPoster(e)}</div>
+      <div class="show-head"><small>${esc(PROGS[e.prog].name)}, ${esc(niceDate(e.date))}</small><h1>${esc(e.who)}</h1>${e.what ? `<p class="what">${esc(e.what)}</p>` : ''}<p class="desc">${esc(describe(e))}</p></div>
       <div class="acts">
         <button type="button" class="play-btn" data-do="play" data-id="${esc(e.id)}">${live ? IC.pause : IC.play}${esc(label)}</button>
         <button type="button" class="act${st.queue.includes(e.id) ? ' on' : ''}" data-do="queueMenu" data-id="${esc(e.id)}" aria-label="Up Next">${IC.queue}</button>
@@ -433,6 +469,8 @@ function openShow(e, found){
       ${subj.length ? `<div class="sec"><div class="sec-h"><h2>Comes up</h2></div><div class="chips wrap">${subj.map(s => `<button type="button" class="chip" data-do="find" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : ''}
       <div class="sec mo-box" hidden><div class="sec-h"><h2>Jump to</h2></div><div class="moments"></div></div>
       <div class="sec"><div class="group"><button type="button" class="gi" data-do="played" data-id="${esc(e.id)}"><span>${played(e.id) ? 'Mark as not played' : 'Mark as played'}</span>${IC.check}</button><button type="button" class="gi" data-do="prog" data-prog="${e.prog}"><span>More ${esc(PROGS[e.prog].name)}</span><span class="v">›</span></button>${e.year ? `<button type="button" class="gi" data-do="year" data-year="${e.year}"><span>More from ${e.year}</span><span class="v">›</span></button>` : ''}</div></div>
+      ${e.cols.length ? `<div class="sec"><div class="sec-h"><h2>In collections</h2></div><div class="chips wrap">${e.cols.map(k => `<button type="button" class="chip" data-do="col" data-col="${k}"><i style="background:${posterBg(k, colSeed(k))}"></i>${esc(COL[k].name)}</button>`).join('')}</div></div>` : ''}
+      ${e.guests[0] && (GUESTS.get(e.guests[0]) || []).length > 1 ? `<div class="sec"><div class="sec-h"><h2>More with ${esc(e.guests[0])}</h2><button type="button" data-do="guest" data-guest="${esc(e.guests[0])}">See all</button></div><div class="shelf">${chrono(GUESTS.get(e.guests[0]).filter(x => x.id !== e.id)).slice(0, 12).map(x => cardHTML(x)).join('')}</div></div>` : ''}
       ${more.length ? `<div class="sec"><div class="sec-h"><h2>More ${esc(COL[e.cols[0]].name)}</h2><button type="button" data-do="col" data-col="${e.cols[0]}">See all</button></div><div class="shelf">${daily(more, 10, e.id).map(x => cardHTML(x)).join('')}</div></div>` : ''}
       <p class="file">${e.parts.length > 1 ? `Joined from ${e.parts.length} parts. ` : ''}${esc(e.title)}. From the Internet Archive.</p>`;
     p.sc.scrollTop = y;
@@ -619,12 +657,13 @@ function drawPlayer(e){
   $('.pl-title').textContent = e.what || e.who;
   $('.pl-sub').textContent = `${e.what ? e.who + ', ' : ''}${niceDate(e.date)}`;
   $('#mini').hidden = false; document.body.classList.add('playing-bar');
-  $('.mini-art').innerHTML = epPoster(e); $('.mini-t').textContent = e.who; $('.mini-s').textContent = `${PROGS[e.prog].short}, ${niceDate(e.date)}`;
+  $('.mini-art').innerHTML = epPoster(e); $('.mini-t').textContent = e.who; $('.mini-s span').textContent = `${PROGS[e.prog].short}, ${niceDate(e.date)}`;
   syncTools(); times();
 }
 const setBusy = on => $('.pl-pp').classList.toggle('busy', on);
 function syncPlay(){
   const paused = audio.paused, ic = paused ? IC.play : IC.pause;
+  document.body.classList.toggle('on-air', !paused);
   $('.pl-pp').innerHTML = ic; $('.pl-pp').setAttribute('aria-label', paused ? 'Play' : 'Pause');
   $('#miniPlay').innerHTML = ic; $('#miniPlay').setAttribute('aria-label', paused ? 'Play' : 'Pause');
   player.classList.toggle('paused', paused);
