@@ -3,7 +3,7 @@ name: Build show library
 on:
   push:
     branches: [main]
-    paths: [build_library.py, build_topics.py, build_search.py, tools/build_catalogue.mjs, .github/workflows/build-library.yml]
+    paths: [build_library.py, build_topics.py, build_search.py, build_guests.py, tools/build_catalogue.mjs, .github/workflows/build-library.yml]
   schedule:
     - cron: "17 4 * * 1"   # every Monday, early morning
   workflow_dispatch:
@@ -30,11 +30,14 @@ jobs:
           node-version: "22"
       - name: Build the app's show catalogue
         run: node tools/build_catalogue.mjs
+      - name: Describe guests from Wikidata (short CC0 descriptions)
+        run: python build_guests.py || echo "Guest descriptions skipped this week; keeping the previous guests.json"
       - name: Commit library.json if it changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add library.json catalogue.json
           [ -f topics.json ] && git add topics.json topics-cache.json moments.json || true
+          [ -f guests.json ] && git add guests.json guests-cache.json || true
           [ -d search ] && git add -A search || true
           git diff --cached --quiet || (git commit -m "Update show library and topics" && (git push || (git pull --rebase && git push)))
