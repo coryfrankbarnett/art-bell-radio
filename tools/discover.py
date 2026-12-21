@@ -23,18 +23,26 @@ def date_of(n):
         y = m.group(3); y = ("19" + y if int(y) > 50 else "20" + y) if len(y) == 2 else y
         if 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31: return f"{y}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
 q = 'mediatype:audio AND ("art bell" OR "coast to coast am" OR "midnight in the desert" OR "dark matter with art bell")'
-docs = []
-for page in range(1, 31):
-    j = get("https://archive.org/advancedsearch.php?" + urllib.parse.urlencode({"q": q, "fl[]": ["identifier", "title"], "rows": 500, "page": page, "output": "json"}, doseq=True))
-    got = j["response"]["docs"]; docs += got
-    if len(got) < 500: break
+docs, cursor = [], None
+for _ in range(40):   # the scrape API pages with a cursor, without the depth limit of advancedsearch
+    params = {"q": q, "fields": "identifier,title", "count": 5000}
+    if cursor: params["cursor"] = cursor
+    try:
+        j = get("https://archive.org/services/search/v1/scrape?" + urllib.parse.urlencode(params))
+    except Exception as e:
+        print("search page failed:", e); time.sleep(5); continue
+    docs += j.get("items", []); cursor = j.get("cursor")
+    if not cursor: break
 print("search hits:", len(docs))
 rows = []
 for d in docs:
     ident = d["identifier"]
     if ident in SOURCES: continue
-    try: m = get("https://archive.org/metadata/" + urllib.parse.quote(ident))
-    except Exception as e: print("skip", ident, e); continue
+    m = None
+    for attempt in range(3):
+        try: m = get("https://archive.org/metadata/" + urllib.parse.quote(ident)); break
+        except Exception as e: time.sleep(2 + attempt * 3)
+    if not m: print("skip", ident); continue
     mp3 = [f for f in m.get("files", []) if f.get("name", "").lower().endswith(".mp3") and f.get("source") != "derivative"]
     if not mp3: continue
     art = [f for f in mp3 if re.search(r"art.?bell|dreamland|dark.?matter|midnight.in.the.desert|mitd|ghost.to.ghost", f["name"] + " " + str(d.get("title")), re.I)]
