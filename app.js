@@ -34,12 +34,12 @@ function sky(seed, col, n = 7, y1 = 120){
 const ARCH = (x, top, w, base) => `M${x} ${base}V${top + w / 2}a${w / 2} ${w / 2} 0 0 1 ${w} 0V${base}`;
 const GHOST = 'M150 70C106 70 82 104 82 148V222q17 26 34 0t34 0t34 0t34 0V148C218 104 194 70 150 70Z';
 const PRINT = `${E(0, -4, 27, 40)}${E(0, 30, 21, 26)}${C(-21, -58, 9)}${C(-5, -66, 8)}${C(10, -66, 7)}${C(23, -59, 6.5)}${C(31, -47, 6)}`;
-const HILLS = 'M0 256Q70 238 150 250T300 244V300H0Z';
+const HILLS = 'M-80 256Q40 236 150 250T380 244V340H-80Z';   // wider than the frame, so it still reaches both edges when scaled
 
 const MOTIF = {
   saucer:c => { const beam = 'M126 172L84 256H216L174 172Z', disc = E(150, 162, 104, 24);
     return sky(11, c.k) + F(C(236, 70, 24), c.s) + CL('sb', beam, cuts(70, 178, 230, 262, 7, 3, c.k, 3, 2, .12))
-      + F(HILLS, c.k) + CL('sh', HILLS, cuts(0, 262, 300, 300, 7, 2, c.p, 8, 3))
+      + F(HILLS, c.k) + CL('sh', HILLS, cuts(-80, 262, 380, 340, 7, 2, c.p, 8, 3))
       + F('M110 156a40 36 0 0 1 80 0Z', c.k) + S('M122 142q10-14 26-16', c.p, 2.6)
       + F(disc, c.s) + CL('sd', disc, cuts(40, 168, 260, 192, 5, 2.2, c.k, 5, 1)) + S(disc, c.k, 3)
       + F(C(96, 161, 4.5) + C(150, 166, 4.5) + C(204, 161, 4.5), c.p); },
@@ -71,7 +71,7 @@ const MOTIF = {
       + F('M38 256L118 140H182L262 256Z', c.k) + CL('vo', 'M38 256L118 140H182L262 256Z', S(fan, c.p, 1.6))
       + F('M118 140H182L174 154H126Z', c.s) + F('M136 152q6 30-2 56q12-16 10-56ZM164 152q-2 22 8 40q-2-22 2-40Z', c.s); },
   pyramid:c => { const rays = Array.from({ length: 13 }, (_, i) => { const t = (-180 + i * 15) * Math.PI / 180; return `M${f1(150 + 70 * Math.cos(t))} ${f1(120 + 70 * Math.sin(t))}L${f1(150 + 126 * Math.cos(t))} ${f1(120 + 126 * Math.sin(t))}`; }).join('');
-    return S(rays, c.k, 3) + F(C(150, 120, 56), c.s) + F('M0 236H300V300H0Z', c.k) + CL('pg', 'M0 236H300V300H0Z', cuts(0, 250, 300, 300, 7, 2.2, c.p, 4, 2))
+    return S(rays, c.k, 3) + F(C(150, 120, 56), c.s) + F('M-80 236H380V340H-80Z', c.k) + CL('pg', 'M-80 236H380V340H-80Z', cuts(-80, 250, 380, 340, 7, 2.2, c.p, 4, 2))
       + F('M150 76L56 236L150 248L244 236Z', c.k) + CL('pyl', 'M150 76L56 236L150 248Z', cuts(40, 92, 160, 250, 9, 2.6, c.p, 2, 0))
       + CL('pyr', 'M150 76L150 248L244 236Z', cuts(140, 100, 250, 250, 15, 1.6, c.p, 6, 0)); },
   allseeing:c => { const hole = 'M150 120a24 24 0 0 1 13 44L172 214H128L137 164A24 24 0 0 1 150 120Z';
@@ -107,6 +107,14 @@ const MOTIF = {
     return F(C(108, 196, 48), c.s) + F(mesa, c.k) + CL('ms', mesa, cuts(30, 212, 190, 256, 8, 2, c.p, 23, 1.4)) + F(cact, c.k) + CL('ct', cact, S(ribs, c.p, 1.3)) + S('M20 257H280', c.k, 2.6); }
 };
 
+/* Every drawing is brought to the same visual size and centre: [scale, centre x, centre y] of what it draws.
+   Measured from each motif's own outline (ground lines, rays and stars left out), so a wide eye and a tall
+   hourglass read as the same size on a shelf. */
+const NORM = { saucer:[.87, 153, 151], ghost:[.85, 150, 160], foot:[.88, 159, 155], planet:[.97, 150, 170], eye:[1.2, 150, 161],
+  portal:[1.1, 150, 168], hourglass:[1.15, 150, 170], volcano:[.96, 150, 159], pyramid:[.94, 145, 156], allseeing:[1, 150, 166],
+  bolt:[.85, 150, 151], comet:[1.1, 130, 146], tower:[1.02, 150, 155], crescent:[1.17, 168, 170], pumpkin:[1.1, 150, 183],
+  blackhole:[1, 150, 170], mesa:[1, 142, 192] };
+
 /* Each subject: its motif and a few printings [ground, spot] */
 const LOOK = {
   encounters:{ m:'saucer', p:[['paper','red'],['ink','red'],['paper','teal']] },
@@ -131,11 +139,12 @@ const printing = (kind, seed) => { const L = LOOK[kind] || LOOK.night, [g, s] = 
 
 function posterSVG(kind, seed, layout){
   const { L, bg, c } = printing(kind, seed);
-  let sc = [1, .95, 1.04, .97][(seed >>> 6) % 4], dx = [0, -8, 8, 0][(seed >>> 8) % 4], dy = 0;
+  let sc = 1, dx = 0, dy = -8;
   if(layout === 'hero'){ sc = .74; dx = 62; dy = 58; }          // leaves the top left clear for a title
   if(layout === 'banner'){ sc = .7; dx = 88; dy = 14; }         // leaves the left side clear
   if(layout === 'tile'){ sc = .66; dx = 46; dy = -44; }         // lifts the art clear of the name at the bottom left
-  const tf = `translate(${150 + dx} ${170 + dy}) scale(${sc}) translate(-150 -170)`;
+  const [ns, nx, ny] = NORM[L.m] || [1, 150, 170];
+  const tf = `translate(${150 + dx} ${170 + dy}) scale(${Math.round(sc * ns * 1000) / 1000}) translate(${-nx} ${-ny})`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice"><rect width="300" height="300" fill="${bg}"/><g transform="${tf}">${MOTIF[L.m](c)}</g></svg>`;
 }
 function posterBg(kind, seed){ return printing(kind, seed).bg; }
@@ -185,12 +194,12 @@ const IC = {
   pause:'<svg viewBox="0 0 24 24"><rect class="f" x="5.5" y="4" width="4.6" height="16" rx="1.3"/><rect class="f" x="13.9" y="4" width="4.6" height="16" rx="1.3"/></svg>',
   fwd:'<svg viewBox="0 0 28 28"><path d="M19.6 7.6A9.4 9.4 0 1 0 23.4 15"/><path d="M23.4 3.8v4.6h-4.6"/></svg>',
   back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
-  gear:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-  dl:'<svg viewBox="0 0 24 24"><path d="M12 3.5v12M7 10.5l5 5 5-5M4.5 20h15"/></svg>',
-  done:'<svg viewBox="0 0 24 24"><path d="M4.5 20h15"/><path d="m7 11 3.5 3.5 6.5-7"/></svg>',
-  star:'<svg viewBox="0 0 24 24"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
-  starOn:'<svg viewBox="0 0 24 24"><path class="f" d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
-  queue:'<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M16 14v7l5.5-3.5z" class="f"/></svg>',
+  gear:'<svg viewBox="0 0 24 24"><g transform="translate(12 12) scale(.8) translate(-12 -12)"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></svg>',
+  dl:'<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5l4.5 4.5 4.5-4.5M5 19.75h14"/></svg>',
+  done:'<svg viewBox="0 0 24 24"><path d="M5 19.75h14"/><path d="m7.25 10.75 3.5 3.5 6.5-7"/></svg>',
+  star:'<svg viewBox="0 0 24 24"><path d="m12 4 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 17.3 6.8 20l1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  starOn:'<svg viewBox="0 0 24 24"><path class="f" d="m12 4 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 17.3 6.8 20l1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+  queue:'<svg viewBox="0 0 24 24"><path d="M3.75 4.25h12.5M3.75 10h12.5M3.75 15.75h7"/><path d="M15.5 12.75v8l6-4z" class="f"/></svg>',
   next:'<svg viewBox="0 0 24 24"><path d="M4 6h11M4 11h11M4 16h6"/><path d="M17 13v7M13.5 16.5h7"/></svg>',
   last:'<svg viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h8"/><path d="M17 15v6M14 18h6"/></svg>',
   x:'<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
@@ -200,9 +209,9 @@ const IC = {
   grid:'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>',
   trash:'<svg viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l.8 13a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-13"/></svg>',
   mag:'<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
-  mark:'<svg viewBox="0 0 24 24" class="i"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.2-6 4.2v-16a1 1 0 0 1 1-1z"/></svg>',
+  mark:'<svg viewBox="0 0 24 24" class="i"><path d="M7.25 4h9.5a1 1 0 0 1 1 1v15l-5.75-4-5.75 4V5a1 1 0 0 1 1-1z"/></svg>',
   car:'<svg viewBox="0 0 24 24" class="i"><path d="M4.5 17v-4.5l1.9-4.8A2 2 0 0 1 8.3 6.5h7.4a2 2 0 0 1 1.9 1.2l1.9 4.8V17M4.5 17h15M4.5 17v2.5M19.5 17v2.5M4.5 12.5h15"/><circle cx="8" cy="14.75" r="1" class="f"/><circle cx="16" cy="14.75" r="1" class="f"/></svg>',
-  share:'<svg viewBox="0 0 24 24" class="i"><path d="M12 3.5v11M8 7.5l4-4 4 4M6 11.5v7.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-7.5"/></svg>'
+  share:'<svg viewBox="0 0 24 24" class="i"><path d="M12 4.25v10M8.25 8l3.75-3.75L15.75 8M6.25 11.5v7a1.5 1.5 0 0 0 1.5 1.5h8.5a1.5 1.5 0 0 0 1.5-1.5v-7"/></svg>'
 };
 
 /* ================= Your listening ================= */
