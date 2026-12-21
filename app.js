@@ -7,7 +7,8 @@
    Every subject is drawn on the same frame: standing things share a ground line (y 256), floating things
    centre on y 170. Each motif's carving is seeded by the motif, so a poster always looks the same. */
 const INK = '#17141E', PAPER = '#ECE1CB';
-const SPOT = { red:'#D9432E', ochre:'#E3A33A', teal:'#2E8C86', cobalt:'#3552B8', rose:'#E06A8A' };
+const SPOT = { red:'#D9432E', ochre:'#E3A33A', teal:'#2E8C86', cobalt:'#3552B8', rose:'#E06A8A', violet:'#8A63D2', olive:'#8A9A3B', sky:'#4FA3D1' };
+const SPOTS = Object.keys(SPOT);
 const C = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const E = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
 const R = (x, y, w, h, r = 0) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
@@ -135,10 +136,13 @@ const LOOK = {
   desert:{ m:'mesa', p:[['paper','red'],['paper','ochre'],['ink','rose']] },
   night:{ m:'crescent', p:[['ink','ochre'],['paper','cobalt'],['ink','red']] }
 };
-const printing = (kind, seed) => { const L = LOOK[kind] || LOOK.night, [g, s] = L.p[seed % L.p.length]; return { L, bg:g === 'ink' ? INK : PAPER, c:{ k:g === 'ink' ? PAPER : INK, p:g === 'ink' ? INK : PAPER, s:SPOT[s] } }; };
+/* Collections and programmes use their own printings. A show (vary) takes its colour from its guest, so the same
+   guest always prints the same way and the next guest along prints differently. */
+const printing = (kind, seed, vary) => { const L = LOOK[kind] || LOOK.night; let [g, s] = L.p[seed % L.p.length];
+  if(vary){ const grounds = [...new Set(L.p.map(x => x[0]))]; g = grounds[(seed >>> 3) % grounds.length]; s = SPOTS[seed % SPOTS.length]; } return { L, bg:g === 'ink' ? INK : PAPER, c:{ k:g === 'ink' ? PAPER : INK, p:g === 'ink' ? INK : PAPER, s:SPOT[s] } }; };
 
-function posterSVG(kind, seed, layout){
-  const { L, bg, c } = printing(kind, seed);
+function posterSVG(kind, seed, layout, vary){
+  const { L, bg, c } = printing(kind, seed, vary);
   let sc = 1, dx = 0, dy = -8;
   if(layout === 'hero'){ sc = .74; dx = 62; dy = 58; }          // leaves the top left clear for a title
   if(layout === 'banner'){ sc = .7; dx = 88; dy = 14; }         // leaves the left side clear
@@ -147,7 +151,7 @@ function posterSVG(kind, seed, layout){
   const tf = `translate(${150 + dx} ${170 + dy}) scale(${Math.round(sc * ns * 1000) / 1000}) translate(${-nx} ${-ny})`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice"><rect width="300" height="300" fill="${bg}"/><g transform="${tf}">${MOTIF[L.m](c)}</g></svg>`;
 }
-function posterBg(kind, seed){ return printing(kind, seed).bg; }
+function posterBg(kind, seed, vary){ return printing(kind, seed, vary).bg; }
 const shade = (hex, t) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255, m = v => Math.round(v * (1 - t)); return '#' + [m(r), m(g), m(b)].map(v => v.toString(16).padStart(2, '0')).join(''); };
 
 const PROGS = {
@@ -246,6 +250,7 @@ function prepare(cat){
     if(e.prog === 'gg' && !e.cols.includes('ghosts')) e.cols.push('ghosts');
     if(/open lines/i.test(e.title) && !e.cols.includes('openlines')) e.cols.push('openlines');
     e.seed = hashStr(e.id);
+    e.art = hashStr((e.guests[0] || e.who || e.id).toLowerCase());   // a show's colours follow its guest
     e.hay = [e.title, e.who, e.what, e.guests.join(' '), e.tags.join(' '), e.subjects.join(' '), PROGS[e.prog].name, e.date, niceDate(e.date, true)].join(' | ').toLowerCase().replace(/[’‘']/g, '');
     return e;
   });
@@ -258,11 +263,11 @@ function prepare(cat){
 const total = e => e.parts.reduce((a, p) => a + (p.len || 0), 0) || e.length;
 
 /* ================= Posters for shows, collections and programmes ================= */
-const poster = (look, seed, cls = '', layout) => `<span class="post ${cls}" aria-hidden="true">${posterSVG(look, seed, layout)}</span>`;
+const poster = (look, seed, cls = '', layout, vary) => `<span class="post ${cls}" aria-hidden="true">${posterSVG(look, seed, layout, vary)}</span>`;
 const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
 const inkOn = bg => lum(bg) > .32 ? '#0A0A14' : '#FFFFFF';   // dark type on light posters, white on dark ones
 const colSeed = k => hashStr(k) + 1, progSeed = p => hashStr(p) + 2;
-const epPoster = e => poster(e.look, e.seed);
+const epPoster = e => poster(e.look, e.art, '', undefined, true);
 const emptyArt = kind => `<span class="empty-art" aria-hidden="true">${posterSVG(kind, 1)}</span>`;   // a small print over every empty screen
 const colPoster = (k, layout) => poster(k, colSeed(k), '', layout);
 const progPoster = (p, layout) => poster(PROGS[p].look, progSeed(p), '', layout);
@@ -592,7 +597,7 @@ function openTonight(){ const tn = tonight(); listPage({ title:'On this night', 
 function openShow(e, found, at){
   let fq = '', fres = '';
   const p = page({ title:e.who, back:backLabel(), over:true });
-  p.el.style.setProperty('--navink', inkOn(posterBg(e.look, e.seed)));
+  p.el.style.setProperty('--navink', inkOn(posterBg(e.look, e.art, true)));
   p.live = p.redraw = () => draw();
   const draw = () => {
     const cur = audio.dataset.id === e.id, live = cur && !audio.paused, pos = st.pos[e.id];
@@ -600,7 +605,7 @@ function openShow(e, found, at){
     const subj = [...new Set(e.subjects.concat(e.tags.filter(t => !e.guests.includes(t) && cleanTag(t))))].slice(0, 14);
     const more = e.cols[0] ? BYCOL[e.cols[0]].filter(x => x.id !== e.id) : [];
     const y = p.sc.scrollTop;
-    const bg = posterBg(e.look, e.seed);
+    const bg = posterBg(e.look, e.art, true);
     p.sc.innerHTML = `<div class="show-top" style="--c:${bg}">${epPoster(e)}</div>
       <div class="show-head"><small>${esc(PROGS[e.prog].name)}, ${esc(niceDate(e.date))}</small><h1>${esc(e.who)}</h1>${e.what ? `<p class="what">${esc(e.what)}</p>` : ''}<p class="desc">${esc(describe(e))}</p></div>
       ${startOf(e) ? `<div class="found famous"><div><b>One of the famous nights</b><small>${esc(startOf(e).b)}</small></div></div>` : ''}
@@ -967,7 +972,7 @@ async function seekTo(g){
   times(); persist();
 }
 function drawPlayer(e){
-  const bg = posterBg(e.look, e.seed);
+  const bg = posterBg(e.look, e.art, true);
   player.style.setProperty('--pbg', shade(bg, .5));
   $('.pl-art').innerHTML = epPoster(e);
   $('.pl-title').textContent = e.what || e.who;
@@ -1035,7 +1040,7 @@ function artPNG(e){
     const img = new Image(), S = 512;
     img.onload = () => { try{ const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d').drawImage(img, 0, 0, S, S); c.toBlob(b => res(b ? URL.createObjectURL(b) : ''), 'image/png'); }catch(x){ res(''); } };
     img.onerror = () => res('');
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(posterSVG(e.look, e.seed).replace('<svg ', `<svg width="${S}" height="${S}" `));
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(posterSVG(e.look, e.art, undefined, true).replace('<svg ', `<svg width="${S}" height="${S}" `));
   });
 }
 async function meta(e){

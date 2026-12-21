@@ -411,3 +411,8 @@ body.car-on.on-air .car-top .lamp{ display:inline-block; }
 .recap-card .v{ color:var(--fg2); font-size:1.3rem; padding-right:6px; }
 .show-head + .found{ margin-top:18px; }
 .card b.two{ white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+
+/* cards in a row all start at the top, whatever the length of their names (Safari centres button contents) */
+.shelf{ align-items:flex-start; }
+.card{ display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; }
+.card{ align-self:flex-start; }
