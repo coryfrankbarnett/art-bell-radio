@@ -1,14 +1,20 @@
 # Overnight
 
-Every night Art Bell was on air, as one long log, oldest first: Coast to Coast AM, Dreamland, Ghost to Ghost, Dark Matter and Midnight in the Desert. Audio streams from the Internet Archive; nothing is rehosted here.
+Every Art Bell show on the Internet Archive (Coast to Coast AM, Dreamland, Ghost to Ghost, Dark Matter and Midnight in the Desert), on shelves of poster art, with search through every word said on air.
 
 Open **https://coryfrankbarnett.github.io/art-bell-radio/** in Safari, tap *Share*, then *Add to Home Screen*.
 
+Audio streams from archive.org; nothing is rehosted here.
+
 ## Files
 
-- `index.html`, `log.css`, `log.js`: the app.
+- `index.html`, `app.css`, `app.js`: the app. Poster art is drawn in code (`posterSVG` in `app.js`).
 - `sw.js`: keeps the app on the phone so it opens with no signal.
-- `fonts/`: Schibsted Grotesk (SIL Open Font License, see `fonts/OFL.txt`).
-- `icons/`: Home Screen icons.
-- `catalogue.json`: the show list. Rebuilt every Monday by the GitHub Action from `library.json` (`build_library.py`) and `topics.json` (`build_topics.py`) using `tools/build_catalogue.mjs`.
-- `moments.json`: when each subject comes up in a show.
+- `fonts/`: Bricolage Grotesque (SIL Open Font License, see `fonts/OFL.txt`).
+- `catalogue.json`: the show list, one entry per night. Built by `tools/build_catalogue.mjs` from `library.json`:
+  split recordings are joined into one show, second copies are dropped (kept as backups), and recordings shorter
+  than a full show are left out.
+- `search/`: the word index behind search, built by `build_search.py` from the transcripts in The Art Bell Archive
+  podcast feed. Single words, counts and minute marks only.
+- `topics.json`, `moments.json`: subjects per night and when they come up (`build_topics.py`).
+- The GitHub Action in `.github/workflows/build-library.yml` rebuilds all of the data every Monday.

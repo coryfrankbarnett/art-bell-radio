@@ -1,7 +1,6 @@
-// Overnight: keeps the app itself on the phone so it opens with no signal.
-// Shows you keep are stored separately (IndexedDB); audio never goes through here.
-const V = 'overnight-1';
-const SHELL = ['./', './index.html', './log.css?v=1', './log.js?v=1', './fonts/schibsted-grotesk.woff2', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png'];
+// Overnight: keeps the app on the phone so it opens with no signal. Audio never passes through here.
+const V = 'overnight-200';
+const SHELL = ['./', './index.html', './app.css?v=200', './app.js?v=200', './fonts/bricolage.woff2', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
@@ -9,6 +8,6 @@ self.addEventListener('fetch', e => {
   if(e.request.method !== 'GET' || u.origin !== location.origin) return;
   const net = () => fetch(e.request, { cache:'no-cache' }).then(r => { if(r.ok){ const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); } return r; });
   if(e.request.mode === 'navigate'){ e.respondWith(net().catch(() => caches.match('./index.html'))); return; }
-  if(u.pathname.endsWith('.json')){ e.respondWith(net().catch(() => caches.match(e.request))); return; }
+  if(u.pathname.endsWith('.json')){ e.respondWith(net().catch(() => caches.match(e.request))); return; }   // show list and search: newest when online
   e.respondWith(caches.match(e.request).then(hit => { const n = net().catch(() => hit); return hit || n; }));
 });

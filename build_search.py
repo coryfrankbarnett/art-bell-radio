@@ -26,13 +26,24 @@ COMPOUND = [(re.compile(r"\bbig\s+foot\b"), "bigfoot"), (re.compile(r"\bu\.?\s?f
             (re.compile(r"\bmk\s*-?\s*ultra\b"), "mkultra"), (re.compile(r"\bmj\s*-?\s*12\b"), "mj12"), (re.compile(r"\bnine\s*eleven\b|\b9/11\b"), "911"),
             (re.compile(r"\bhale\s*-?\s*bopp\b"), "halebopp"), (re.compile(r"\bnear\s*-\s*death\b"), "near death")]
 WORD = re.compile(r"[a-z0-9]+")
+# Subjects people search for as a phrase are also indexed as one word ("phoenix lights" -> "phoenixlights"),
+# so a search for the phrase finds the nights where it was actually said together.
+EXTRA_PHRASES = ["phoenix lights", "mels hole", "area 51", "remote viewing", "time travel", "shadow people", "men in black", "crop circles",
+                 "near death", "out of body", "black helicopters", "new world order", "hollow earth", "planet x", "face on mars",
+                 "philadelphia experiment", "zero point", "free energy", "cattle mutilation", "black triangle", "skunk ape", "loch ness",
+                 "ghost to ghost", "open lines", "wild card", "east of the rockies", "west of the rockies", "first time caller", "kingdom of nye"]
+PHRASES = sorted({re.sub(r"[^a-z0-9 ]", "", k.replace("'", "")).strip() for k in list(SUBJECTS) + EXTRA_PHRASES if " " in k.strip()}, key=len, reverse=True)
+PHRASE_RX = [(re.compile(r"\b" + re.escape(ph) + r"\b"), ph.replace(" ", "")) for ph in PHRASES]
 
 
 def norm_text(t):
     t = re.sub(r"<[^>]+>", " ", t).lower().replace("’", "'").replace("‘", "'")
     for rx, rep in COMPOUND:
         t = rx.sub(" " + rep + " ", t)
-    return t.replace("'", "")
+    t = t.replace("'", "")
+    for rx, joined in PHRASE_RX:
+        t = rx.sub(lambda m: m.group(0) + " " + joined, t)
+    return t
 
 
 def words_with_minutes(raw):
@@ -41,7 +52,7 @@ def words_with_minutes(raw):
     for sec, txt in cues(raw):
         m = int(sec // 60)
         for w in WORD.findall(norm_text(txt)):
-            if w in STOP or (len(w) < 3 and not w.isdigit()) or len(w) > 24:
+            if w in STOP or (len(w) < 3 and not w.isdigit()) or len(w) > 32:
                 continue
             o = out.get(w)
             if o:
@@ -126,7 +137,7 @@ def main():
         total += os.path.getsize(path)
     with open(os.path.join(OUT, "index.json"), "w") as fh:
         json.dump({"built": int(time.time() * 1000), "source": "The Art Bell Archive podcast transcripts (single words, counts and minute marks only)",
-                   "nights": nights, "common": sorted(common), "shards": sorted(shards)}, fh, separators=(",", ":"))
+                   "nights": nights, "phrases": PHRASES, "common": sorted(common), "shards": sorted(shards)}, fh, separators=(",", ":"))
     print(f"search index: {n} nights, {len(post)} words, {len(shards)} shards, {total / 1e6:.1f} MB, {failed} transcripts failed")
 
 
