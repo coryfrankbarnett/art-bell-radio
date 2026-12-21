@@ -268,7 +268,7 @@ let GINFO = {};   // name -> { d: short description from Wikidata (CC0) }
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 const art = d => /^(eu|uni|one|us)/i.test(d) ? 'a' : /^[aeiou]/i.test(d) ? 'an' : 'a';
 /* Wikidata's line, kept to about one line: cut at a full stop, then at the last comma before 64 characters */
-const gDesc = g => { let d = GINFO[g] && GINFO[g].d || ''; d = d.split(/\.\s/)[0].replace(/\.$/, '');
+const gDesc = g => { let d = GINFO[g] && GINFO[g].d || ''; d = d.split(/(?<![A-Z]|\bU\.S|\bSt|\bDr|\bJr)\.\s(?=[A-Z])/)[0].replace(/\.$/, '');
   if(d.length > 64){ const c = d.lastIndexOf(',', 64); d = c > 20 ? d.slice(0, c) : d.slice(0, 62).replace(/\s\S*$/, ''); } return d; };
 function loadGuests(){
   return fetch('guests.json').then(r => r.ok ? r.json() : {}).then(j => { GINFO = j || {};
