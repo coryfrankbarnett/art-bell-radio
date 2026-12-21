@@ -183,9 +183,9 @@ function ingest(items){
       if(!seen.has(key)){ seen.set(key, e); if(e.date.length === 10){ nights.add(night); if(!pm) nights.add(night + '|full'); } }
     });
   }
-  // Area 2000 nights are left out, including copies filed under Coast to Coast in other collections
-  const area2000 = new Set(Array.from(seen.values()).filter(e => /area.?2000/i.test(e.show + ' ' + e.file + ' ' + e.item) && e.date.length === 10).map(e => e.date));
-  return Array.from(seen.values()).filter(e => !HIDDEN_SHOWS.has(e.show) && !notArt(e) && !(e.extra && area2000.has(e.date))).map(addHay);
+  // Area 2000 nights filed under Coast to Coast by other collections (Area 2000 is left out)
+  const AREA2000 = new Set(['1993-09-12', '1993-09-19', '1993-10-17', '1993-10-24', '1993-11-14', '1993-11-28', '1993-12-19']);
+  return Array.from(seen.values()).filter(e => !HIDDEN_SHOWS.has(e.show) && !notArt(e) && !(e.extra && AREA2000.has(e.date))).map(addHay);
 }
 function mergeGuestSpellings(){
   const key = g => g.toLowerCase().replace(/\b(dr|prof|major|maj|rev|col|father|fr|sir)\b\.?/g, '').replace(/[^a-z]/g, '');
