@@ -156,8 +156,8 @@ const addHay = e => (e.guests = guestsOf(e.title), e.hay = (e.date+' '+niceDate(
 // Programmes left out of the app
 const HIDDEN_SHOWS = new Set(['Area 2000', 'Art Bell']);
 // Art's voice only: leave out nights hosted by someone else and recordings Art isn't on
-const NOT_ART = /hilly rose|billy goodman|jeff rense|rense art bell|at ohio state|dreamland with whitley strieber|phil hendrie|old time radio|george noory|mike siegel|ian punnett|barbara simpson|rollye james|psilocybin and the sands of time/i;
-const notArt = e => NOT_ART.test(e.file) || (e.date && e.date < '1992-01-01');
+const NOT_ART = /hilly[\s_.-]?rose|billy[\s_.-]?goodman|jeff[\s_.-]?rense|rense[\s_.-]?art[\s_.-]?bell|at[\s_.-]?ohio[\s_.-]?state|dreamland[\s_.-]?with[\s_.-]?whitley[\s_.-]?strieber|phil[\s_.-]?hendrie|old[\s_.-]?time[\s_.-]?radio|george[\s_.-]?noory|mike[\s_.-]?siegel|ian[\s_.-]?punnett|barbara[\s_.-]?simpson|rollye[\s_.-]?james|psilocybin[\s_.-]?and[\s_.-]?the[\s_.-]?sands[\s_.-]?of[\s_.-]?time/i;
+const notArt = e => NOT_ART.test(e.file) || NOT_ART.test(e.title || '') || (e.date && e.date < '1992-01-01');
 // Turn archive.org item records into the show list
 // every copy of each night across collections, so a failed file can fall back to another
 const ALTS = new Map();
@@ -175,9 +175,9 @@ function ingest(items){
       const night = e.date + '|' + e.show, pm = (e.title.match(partRx) || f.name.match(partRx) || [])[2];
       if(e.date.length === 10 && !notArt(e)){ const k = night + '|' + (pm || ''); if(!ALTS.has(k)) ALTS.set(k, []); ALTS.get(k).push({ item:e.item, file:e.file, length:e.length }); }
       if(extra){
-        if(e.date.length !== 10 || nights.has(night) || (pm && nights.has(night + '|full'))) return;
-        const k2 = night + '|' + (pm || 'full'); if(seen.has(k2)) return;
-        seen.set(k2, e); if(!pm) nights.add(night); return;
+        if(e.date.length !== 10) return;   // gap-fillers: dated files only; the longest copy of a night wins later
+        const k2 = 'x|' + it.id + '|' + e.file; if(seen.has(k2)) return;
+        e.extra = true; seen.set(k2, e); return;
       }
       const key = (e.date + '|' + e.title).toLowerCase().replace(/[^a-z0-9|]/g, '');
       if(!seen.has(key)){ seen.set(key, e); if(e.date.length === 10){ nights.add(night); if(!pm) nights.add(night + '|full'); } }
@@ -312,8 +312,23 @@ mergeGuestSpellings();
   });
 }
 // first broadcasts only, in Art's own programmes
-episodes = episodes.filter(e => !/\breplay\b|\brepeat from\b|\(classic\)|\bbest of\b|\brebroadcast\b/i.test(e.title) && PROG[e.show]);
-tidyTitles(); episodes.forEach(e => { e.title = titleCase(smartText(g2gTitle(e) || e.title)); });
+// ---- guests must look like people, so topics ("N. Korea", "Parallel Universes") don't show up as names ----
+const FIRST = new Set(`aaron adam adrian al alan albert alex alexander alfred alice allan allen amanda amy andrea andrew andy angela ann anna anne annie anthony art arthur barbara barry ben benjamin bernard beth betty beverly bill billy bob bobby bonnie brad bradley brenda brendan brian bruce bryan bryce bud budd byron carl carla carol caroline carolyn catherine charles charlie cheryl chris christina christine christopher chuck cindy claire clark clifford colin connie craig dale dan dana daniel danny darrel darryl dave david dean deborah debbie dennis derek derrel diana diane dick don donald donna doris dorothy doug douglas duane dwight ed eddie edgar edward elaine eleanor elizabeth ellen elton emily eric erich ernest eugene evelyn frances francis frank fred frederick gary gene george gerald gil glen glenn gordon graham grant greg gregory hal harold harry heather helen henry herbert howard ian irene jack jacques jake james jan jane janet jason jay jean jeff jeffrey jennifer jerry jesse jill jim jimmy joan joe joel john johnny jon jonathan jordan joseph josh joshua joyce judith judy julia julie karen kate katherine kathleen kathy keith ken kenneth kevin kim kirk kurt larry laura lauren lawrence lee leo leonard leslie lewis linda lisa lloyd lori louis lynn malachi marc marcia margaret maria marie marilyn mark martha martin mary matt matthew maurice max melvin mel michael michel michelle mike milton mitch mitchell nancy nathan neil nick nicholas norman oliver pamela pat patricia patrick paul paula peggy peter phil philip phillip preston rachel ralph randy ray raymond rebecca richard rick rob robert robin roger ron ronald rose ross roy russell ruth ryan sally sam samuel sandra sara sarah scott sean sharon sheila shirley sidney stan stanley stanton stephen steve steven stuart sue susan sylvia ted terry theresa thomas tim timothy todd tom tony tracy travis troy valerie vicki victor vincent virginia wade walter wayne wendy whitley william willie zecharia zecharia brian jim bob ed hector loren colm graham dannion danion uri riley hoagland greer courtney dolores gordon lynn jordan whitley wilbert zachary orson sylvie kenny kerry clarke`.split(/\s+/));
+const HONORIFIC = /^(dr|prof|professor|col|colonel|capt|captain|major|maj|gen|general|lt|cmdr|commander|sgt|father|fr|rev|reverend|sir|mr|mrs|ms|miss|sister|brother|rabbi|chief|dame|lady|lord|senator|sen|rep|congressman|governor|gov|judge|det|detective|officer|astronaut)\.?$/i;
+const NOT_PERSON = new Set(`training universe universes korea america russia china japan iraq iran israel egypt mexico canada confrontations confrontation experiment experiments lines line accounts account energy effect disaster island aliens alien ufo ufos ghosts ghost predictions prediction weapons weapon report reports update updates hotline interview research project projects society societies theory theories show night special hour hours part world order earth mars moon space time travel government conspiracy conspiracies technology science sciences news calls callers caller topics topic program programs mystery mysteries secrets secret history future life lives death power grid crisis war wars city cities center centre institute foundation association network university college church agency trends`.split(/\s+/));
+function personLike(g, tags){
+  const w = g.replace(/[,()]/g, ' ').split(/\s+/).filter(Boolean);
+  while(w.length && HONORIFIC.test(w[0])) w.shift();
+  if(w.length < 2 || w.length > 5) return false;
+  if(w.some(x => NOT_PERSON.has(x.toLowerCase().replace(/[^a-z]/g, '')) || TOPIC_WORDS.test(x))) return false;
+  if(!w.every(x => /^[A-Z]/.test(x) || /^(de|van|von|der|da|la|le|du|of)$/.test(x))) return false;
+  const f = w[0].toLowerCase().replace(/\./g, '');
+  return FIRST.has(f) || /^[A-Z]\.(?:[A-Z]\.)*$/.test(w[0]) || (tags || []).some(t => t.toLowerCase() === g.toLowerCase());
+}
+// a title naming another year is a repeat or a compilation of older nights
+const otherYear = e => (e.title.match(/\b(19[89]\d|20[01]\d)\b/g) || []).some(y => e.date && y < e.date.slice(0, 4));
+episodes = episodes.filter(e => !/\breplay\b|\brepeat from\b|\bclassic\b|\bbest of\b|\brebroadcast\b|\bencore\b/i.test(e.title) && !otherYear(e) && !notArt(e) && PROG[e.show]);
+tidyTitles(); episodes.forEach(e => { e.title = titleCase(smartText(g2gTitle(e) || e.title)).replace(/^(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s*(?:\d{4})?\s*)?(?:art bell\s*)?[–:-]\s*/i, '').replace(/^(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2},?\s*(?:\d{4})?\s+)(?=art bell)/i, '').replace(/^art bell\s*[–:-]\s*/i, '').trim(); });
 applyTopics();
 
 // ---- One entry per night: join split recordings, drop second copies and anything short of a full show ----
@@ -356,6 +371,22 @@ const stats = { joined:0, joinedFrom:0, copies:0, partial:0, incomplete:0 };
     head.guests = [...new Set(parts.flatMap(x => x.guests || []))]; head.tags = [...new Set(parts.flatMap(x => x.tags || []))];
     shows.push(head);
   }
+  // recordings short of a full show go first, so they can't stand in for the real thing
+  const full = shows.filter(e => { if(e.length && e.length < FULL_MIN[e.show] * 60){ stats.partial++; DROPPED.push(e); return false; } return true; });
+  shows.length = 0; shows.push(...full);
+  // the same night filed under two programmes (some collections call every show Coast to Coast)
+  const sig = t => new Set(t.toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z]+/).filter(w => w.length >= 5 && !COMMON.has(w)).map(w => w.slice(0, 6)));
+  const byDate = new Map(); shows.forEach(e => { if(e.date && e.date.length === 10){ if(!byDate.has(e.date)) byDate.set(e.date, []); byDate.get(e.date).push(e); } });
+  for(const l of byDate.values()){
+    const progs = new Set(l.map(e => e.show)); if(progs.size < 2) continue;
+    for(const a of l) for(const b of l){
+      if(a === b || a.show === b.show) continue;
+      const sa = sig(a.title), same = [...sig(b.title)].some(w => sa.has(w)) || (a.guests || []).some(g => (b.guests || []).includes(g));
+      if(!same) continue;
+      const own = ['Ghost to Ghost', 'Dreamland', 'Dark Matter', 'Midnight in the Desert'].find(p => a.show === p || b.show === p);
+      if(own){ a.show = own; b.show = own; }
+    }
+  }
   // second copies of the same night: keep the longest, the rest become backups
   const nights = new Map();
   shows.forEach(e => { if(e.date && e.date.length === 10){ const k = e.date + '|' + e.show; if(!nights.has(k)) nights.set(k, []); nights.get(k).push(e); } });
@@ -365,10 +396,8 @@ const stats = { joined:0, joinedFrom:0, copies:0, partial:0, incomplete:0 };
     l.sort((a, b) => (b.length || 0) - (a.length || 0));
     const top = l[0];
     for(const o of l.slice(1)){
-      const close = top.length && o.length && Math.abs(top.length - o.length) / top.length < .15;
-      const words = t => new Set(t.toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z]+/).filter(w => w.length >= 5 && !COMMON.has(w)).map(w => w.slice(0, 6)));
-      const wa = words(top.title), same = [...words(o.title)].some(w => wa.has(w)) || (o.guests || []).some(g => (top.guests || []).includes(g));
-      if(close || same){ drop.add(o); stats.copies++; if(!o.parts && !top.parts){ const k = top.date + '|' + top.show + '|'; if(!ALTS.has(k)) ALTS.set(k, []); ALTS.get(k).push({ item:o.item, file:o.file, length:o.length }); } }
+      // one show per night: the longest recording wins, the rest are kept as backup copies
+      drop.add(o); stats.copies++; if(!o.parts && !top.parts){ const k = top.date + '|' + top.show + '|'; if(!ALTS.has(k)) ALTS.set(k, []); ALTS.get(k).push({ item:o.item, file:o.file, length:o.length }); }
     }
   }
   // a "(redo)" upload of a night that's already in the list under another date is a repeat
@@ -377,7 +406,6 @@ const stats = { joined:0, joinedFrom:0, copies:0, partial:0, incomplete:0 };
   shows.forEach(e => { if(/\(redo\)/i.test(e.file) && firsts.has(titleKey(e))){ drop.add(e); stats.copies++; } });
   episodes = shows.filter(e => {
     if(drop.has(e)) return false;
-    if(e.length && e.length < FULL_MIN[e.show] * 60){ stats.partial++; DROPPED.push(e); return false; }
     return true;
   });
   if(process.env.SHOW_DROPPED) DROPPED.forEach(e => console.error(e.show.slice(0, 5), e.date, Math.round(e.length / 60), e.file.split('/').pop().slice(-70)));
@@ -392,7 +420,15 @@ const items = [...new Set(episodes.map(e => e.item).concat([...ALTS.values()].fl
 const ix = it => items.indexOf(it);
 const partRx = /\b(hour|hr|part|pt)\.?\s*(\d)/i;
 const out = episodes.map(e => {
-  const { head, topic } = nameParts(e);
+  let { head, topic } = nameParts(e);
+  const guests = (e.guests || []).filter(g => personLike(g, e.tags));
+  if(head && !guests.includes(head) && ((e.guests || []).includes(head) || (guests.length && !personLike(head, e.tags)))){   // the "name" was really a topic
+    const segs = e.title.split(/\s+[–-]\s+/).map(x => x.trim()).filter(Boolean);
+    if(guests.length){ head = guests[0]; topic = segs.filter(x => !x.includes(guests[0])).join(', '); }
+    else { head = segs[0]; topic = segs.slice(1).join(', '); }
+  }
+  e.guests = guests;
+  if(!topic){ const rest = e.title.split(/\s+[–-]\s+/).map(x => x.trim()).filter(x => x && !x.includes(head) && !head.includes(x.replace(/^(dr|prof|professor)\.?\s+/i, ''))); topic = rest.join(', '); }
   const pm = '';
   const alts = (ALTS.get(e.date + '|' + e.show + '|' + pm) || []).filter(a => !(a.item === e.item && a.file === e.file) && (!e.length || !a.length || Math.abs(a.length - e.length) / e.length < .2)).slice(0, 4);
   const o = { i: ix(e.item), f: e.file, d: e.date, s: PROG[e.show], t: e.title, h: head, p: topic, l: Math.round(e.length) || 0, z: e.size || 0, n: e.no };

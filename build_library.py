@@ -27,7 +27,7 @@ import re
 FULL_DATE = re.compile(r"(19|20)\d\d[-_.]\d\d[-_.]\d\d")
 ART_ONLY = {"art-bell-2001-to-2010", "1999-10-20-coast-to-coast-am-with-art-bell-open-lines-secret-societies-hotline"}   # mixed collection: keep files that name Art (or his own programmes)
 EXTRA = {"art-bell-episodes", "art-bell-archive", "art-bell-1990-2000", "art-bell-2001-to-2010",
-         "1999-10-20-coast-to-coast-am-with-art-bell-open-lines-secret-societies-hotline", "art-bell-dreamland",
+         "1999-10-20-coast-to-coast-am-with-art-bell-open-lines-secret-societies-hotline",
          "1995-01-22-dreamland-with-art-bell-gordon-michael-scallion-michael-lindemann-ear", "ArtBellAndMalachiMartin"}
 
 
