@@ -37,4 +37,4 @@ jobs:
           git add library.json catalogue.json
           [ -f topics.json ] && git add topics.json topics-cache.json moments.json || true
           [ -d search ] && git add -A search || true
-          git diff --cached --quiet || (git commit -m "Update show library and topics" && git push)
+          git diff --cached --quiet || (git commit -m "Update show library and topics" && (git push || (git pull --rebase && git push)))

@@ -8,6 +8,13 @@ def get(u):
 have = {e["d"] for e in json.load(open("catalogue.json"))["eps"] if len(e.get("d", "")) == 10}
 D1 = re.compile(r"((?:19|20)\d\d)[-_. ](\d\d)[-_. ](\d\d)")
 D2 = re.compile(r"(?<!\d)(\d{1,2})[-_.](\d{1,2})[-_.]((?:19|20)?\d\d)(?!\d)")
+def secs(v):
+    try:
+        if ":" in str(v):
+            return sum(float(x) * 60 ** i for i, x in enumerate(reversed(str(v).split(":"))))
+        return float(v or 0)
+    except ValueError:
+        return 0
 def date_of(n):
     m = D1.search(n)
     if m: return f"{m.group(1)}-{m.group(2)}-{m.group(3)}"
@@ -17,7 +24,7 @@ def date_of(n):
         if 1 <= int(m.group(1)) <= 12 and 1 <= int(m.group(2)) <= 31: return f"{y}-{int(m.group(1)):02d}-{int(m.group(2)):02d}"
 q = 'mediatype:audio AND ("art bell" OR "coast to coast am" OR "midnight in the desert" OR "dark matter with art bell")'
 docs = []
-for page in range(1, 11):
+for page in range(1, 31):
     j = get("https://archive.org/advancedsearch.php?" + urllib.parse.urlencode({"q": q, "fl[]": ["identifier", "title"], "rows": 500, "page": page, "output": "json"}, doseq=True))
     got = j["response"]["docs"]; docs += got
     if len(got) < 500: break
@@ -31,12 +38,12 @@ for d in docs:
     mp3 = [f for f in m.get("files", []) if f.get("name", "").lower().endswith(".mp3") and f.get("source") != "derivative"]
     if not mp3: continue
     art = [f for f in mp3 if re.search(r"art.?bell|dreamland|dark.?matter|midnight.in.the.desert|mitd|ghost.to.ghost", f["name"] + " " + str(d.get("title")), re.I)]
-    full = [f for f in art if float(f.get("length") or 0) >= 5400 or re.search(r"hour|hr\.?\s?\d|part|\(\d\)|\b\d of \d\b", f["name"], re.I)]
+    full = [f for f in art if secs(f.get("length")) >= 5400 or re.search(r"hour|hr\.?\s?\d|part|\(\d\)|\b\d of \d\b", f["name"], re.I)]
     dates = {date_of(f["name"]) for f in full} - {None}
     new = sorted(dates - have)
     t = d.get("title"); t = t[0] if isinstance(t, list) else t
     rows.append((len(new), ident, t, len(mp3), len(dates), new[:6]))
-    time.sleep(.3)
+    time.sleep(.15)
 rows.sort(reverse=True)
 print(f"{len(rows)} items with mp3s not in the show list; {sum(1 for r in rows if r[0])} add new nights")
 allnew = set()
