@@ -315,24 +315,93 @@ mergeGuestSpellings();
 episodes = episodes.filter(e => !/\breplay\b|\brepeat from\b|\(classic\)|\bbest of\b|\brebroadcast\b/i.test(e.title) && PROG[e.show]);
 tidyTitles(); episodes.forEach(e => { e.title = titleCase(smartText(g2gTitle(e) || e.title)); });
 applyTopics();
+
+// ---- One entry per night: join split recordings, drop second copies and anything short of a full show ----
+const FULL_MIN = { 'Coast to Coast AM':90, 'Dreamland':70, 'Ghost to Ghost':90, 'Dark Matter':90, 'Midnight in the Desert':90 };
+const PART_RX = [
+  [/\((\d)\)\s*(?=\(|$)/, null],                          // "(2)(3-19-94)"
+  [/\((\d)\)\s*$/, null],
+  [/\(?\b(\d)\s+of\s+(\d)\b\)?/i, 2],                     // "2 of 5"
+  [/(?<![\d-])([1-9])-([1-9])(?![\d-])/, 2],              // "1-3"
+  [/\b(?:hour|hr)\.?\s*(\d)\b/i, null],                    // "Hour 3"
+  [/\b(?:part|pt)\.?\s*(\d)\b/i, null]
+];
+function partOf(e){
+  let name = e.file.split('/').pop().replace(/\.mp3$/i, '').replace(/\(redo\)/ig, '').replace(/\(\s*\d{1,2}-\d{1,2}-\d{2,4}\s*\)/g, '').trim();
+  for(const [rx, of] of PART_RX){ const m = name.match(rx); if(m){ return { n:+m[1], of:of ? +m[of] : 0, base:name.replace(rx, ' ') }; } }
+  return { n:0, of:0, base:name };
+}
+const COMMON = new Set(['coast','dreamland','ghost','night','lines','about','their','there','return','update','special','calls','callers','part','hours']);
+const norm = s => s.toLowerCase().replace(/\b(19|20)\d\d\b/g, '').replace(/[^a-z]/g, '');
+const DROPPED = [];
+const stats = { joined:0, joinedFrom:0, copies:0, partial:0, incomplete:0 };
+{
+  const groups = new Map();
+  for(const e of episodes){
+    const p = partOf(e); e._p = p;
+    const k = (e.date || 'nodate') + '|' + e.show + '|' + (p.n ? norm(p.base) : 'whole:' + e.id);
+    if(!groups.has(k)) groups.set(k, []); groups.get(k).push(e);
+  }
+  const shows = [];
+  for(const g of groups.values()){
+    if(g.length === 1 && !g[0]._p.n){ shows.push(g[0]); continue; }
+    const byN = new Map(); g.forEach(e => { const o = byN.get(e._p.n); if(!o || (e.length || 0) > (o.length || 0)) byN.set(e._p.n, e); });
+    const parts = [...byN.values()].sort((a, b) => a._p.n - b._p.n);
+    const of = Math.max(...parts.map(x => x._p.of), 0);
+    if(of && parts.length < of){ stats.incomplete++; continue; }        // a set with pieces missing
+    const head = Object.assign({}, parts[0]);
+    head.length = parts.reduce((a, x) => a + (x.length || 0), 0); head.size = parts.reduce((a, x) => a + (x.size || 0), 0);
+    head.title = head.title.replace(/\s*\(redo\)/ig, '').replace(/\s+[1-9]-[1-9](?=\s|$)/g, '').replace(/\s*[-–(]*\s*\b(?:hour|hr|part|pt)\.?\s*\d\b\)?/ig, '').replace(/\s*\(\d\)\s*/g, ' ').replace(/\s*\b\d\s+of\s+\d\b/ig, '').replace(/\s+[1-9]-[1-9]$/, '').trim();
+    if(parts.length > 1){ head.parts = parts.map(x => ({ item:x.item, file:x.file, length:x.length || 0 })); stats.joined++; stats.joinedFrom += parts.length; }
+    head.guests = [...new Set(parts.flatMap(x => x.guests || []))]; head.tags = [...new Set(parts.flatMap(x => x.tags || []))];
+    shows.push(head);
+  }
+  // second copies of the same night: keep the longest, the rest become backups
+  const nights = new Map();
+  shows.forEach(e => { if(e.date && e.date.length === 10){ const k = e.date + '|' + e.show; if(!nights.has(k)) nights.set(k, []); nights.get(k).push(e); } });
+  const drop = new Set();
+  for(const l of nights.values()){
+    if(l.length < 2) continue;
+    l.sort((a, b) => (b.length || 0) - (a.length || 0));
+    const top = l[0];
+    for(const o of l.slice(1)){
+      const close = top.length && o.length && Math.abs(top.length - o.length) / top.length < .15;
+      const words = t => new Set(t.toLowerCase().replace(/[’']s\b/g, '').split(/[^a-z]+/).filter(w => w.length >= 5 && !COMMON.has(w)).map(w => w.slice(0, 6)));
+      const wa = words(top.title), same = [...words(o.title)].some(w => wa.has(w)) || (o.guests || []).some(g => (top.guests || []).includes(g));
+      if(close || same){ drop.add(o); stats.copies++; if(!o.parts && !top.parts){ const k = top.date + '|' + top.show + '|'; if(!ALTS.has(k)) ALTS.set(k, []); ALTS.get(k).push({ item:o.item, file:o.file, length:o.length }); } }
+    }
+  }
+  // a "(redo)" upload of a night that's already in the list under another date is a repeat
+  const titleKey = e => norm(e.title.replace(/\(redo\)/ig, '')) + '|' + e.show;
+  const firsts = new Set(shows.filter(e => !/\(redo\)/i.test(e.file)).map(titleKey));
+  shows.forEach(e => { if(/\(redo\)/i.test(e.file) && firsts.has(titleKey(e))){ drop.add(e); stats.copies++; } });
+  episodes = shows.filter(e => {
+    if(drop.has(e)) return false;
+    if(e.length && e.length < FULL_MIN[e.show] * 60){ stats.partial++; DROPPED.push(e); return false; }
+    return true;
+  });
+  if(process.env.SHOW_DROPPED) DROPPED.forEach(e => console.error(e.show.slice(0, 5), e.date, Math.round(e.length / 60), e.file.split('/').pop().slice(-70)));
+  console.log('joined', stats.joined, 'shows from', stats.joinedFrom, 'files; dropped', stats.copies, 'second copies,', stats.partial, 'part-shows,', stats.incomplete, 'sets with parts missing');
+}
 nameCache.clear(); knownGuests = null;
 let catNo = 0; const progNo = {};
 episodes.sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.id.localeCompare(b.id));
 episodes.forEach(e => { e.no = !e.date || e.date.length < 10 || e.date < '1992-12-12' ? 0 : ++catNo; e.pno = e.no ? (progNo[e.show] = (progNo[e.show] || 0) + 1) : 0; });
 
-const items = [...new Set(episodes.map(e => e.item).concat([...ALTS.values()].flat().map(a => a.item)))];
+const items = [...new Set(episodes.map(e => e.item).concat([...ALTS.values()].flat().map(a => a.item), episodes.flatMap(e => (e.parts || []).map(p => p.item))))];
 const ix = it => items.indexOf(it);
 const partRx = /\b(hour|hr|part|pt)\.?\s*(\d)/i;
 const out = episodes.map(e => {
   const { head, topic } = nameParts(e);
-  const pm = ((e.title.match(partRx) || e.file.match(partRx)) || [])[2] || '';
+  const pm = '';
   const alts = (ALTS.get(e.date + '|' + e.show + '|' + pm) || []).filter(a => !(a.item === e.item && a.file === e.file) && (!e.length || !a.length || Math.abs(a.length - e.length) / e.length < .2)).slice(0, 4);
   const o = { i: ix(e.item), f: e.file, d: e.date, s: PROG[e.show], t: e.title, h: head, p: topic, l: Math.round(e.length) || 0, z: e.size || 0, n: e.no };
   if(e.pno) o.pn = e.pno;
   if(e.guests && e.guests.length) o.g = e.guests;
   if(e.tags && e.tags.length) o.tg = e.tags.slice(0, 14);
   if(e.ment && e.ment.length) o.m = e.ment.slice(0, 10);
-  if(alts.length) o.a = alts.map(a => [ix(a.item), a.file]);
+  if(alts.length && !e.parts) o.a = alts.map(a => [ix(a.item), a.file]);
+  if(e.parts) o.pt = e.parts.map(p => [ix(p.item), p.file, Math.round(p.length)]);
   return o;
 });
 const cat = { built: lib.built || Date.now(), items, hosts: Object.fromEntries(items.map(it => [it, hosts[it] || ''])), eps: out };
