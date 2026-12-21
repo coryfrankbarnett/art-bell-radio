@@ -2,103 +2,145 @@
    Show list: catalogue.json, rebuilt weekly from the Internet Archive. Search: search/*.json, a word index of the
    transcripts (single words only). Audio streams from archive.org; downloads stay on the phone. */
 'use strict';
-/* Poster art: screen-print style, two inks that overprint. Drawn as SVG, so nothing to download. */
-const PAL = { cobalt:'#2340E8', pink:'#FF3D8B', sun:'#FFC72C', mint:'#3DDC97', lilac:'#B79CFF', tang:'#FF6B2C', teal:'#12A8A4', navy:'#111C8C', plum:'#3A1250', white:'#FFFFFF', ink:'#0A0A14' };
-const shade = (hex, t) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255, m = v => Math.round(v * (1 - t)); return '#' + [m(r), m(g), m(b)].map(v => v.toString(16).padStart(2, '0')).join(''); };
-
-/* Every motif is drawn the same way: two inks (a, b) that print a third colour where they overlap (o),
-   plus paper white (w) and ink (i) for detail. Things that stand share one ground line (y 256); things that
-   float sit centred on y 170. Shapes are circles, arcs and straight cuts only, at matching weights. */
-const mult = (x, y) => { const p = h => [0, 2, 4].map(i => parseInt(h.slice(1 + i, 3 + i), 16)); const a = p(x), b = p(y); return '#' + a.map((v, i) => Math.round(v * b[i] / 255).toString(16).padStart(2, '0')).join(''); };
+/* Poster art is cut like a linocut: one block of ink (k) printed on a ground (p), with lines carved out of it,
+   and one spot colour (s). Carved lines wobble slightly and vary in weight, as they would from a gouge.
+   Every subject is drawn on the same frame: standing things share a ground line (y 256), floating things
+   centre on y 170. Each motif's carving is seeded by the motif, so a poster always looks the same. */
+const INK = '#17141E', PAPER = '#ECE1CB';
+const SPOT = { red:'#D9432E', ochre:'#E3A33A', teal:'#2E8C86', cobalt:'#3552B8', rose:'#E06A8A' };
 const C = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const E = (x, y, rx, ry) => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0Z`;
 const R = (x, y, w, h, r = 0) => `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}Z`;
-const P = (d, f, x = '') => `<path d="${d}" fill="${f}"${x}/>`;
-/* the overprint: what's inside `inner`, kept only where it crosses `clip` */
-const OV = (id, clip, inner) => `<clipPath id="ov-${id}">${[].concat(clip).map(d => `<path d="${d}"/>`).join('')}</clipPath><g clip-path="url(#ov-${id})">${inner}</g>`;
-const ARCH = (x, top, w, base) => `M${x} ${base}V${top + w / 2}a${w / 2} ${w / 2} 0 0 1 ${w} 0V${base}Z`;
-const SPARK = (x, y, r) => `M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z`;
-const GHOST = (dx, dy) => `M${86 + dx} ${150 + dy}a64 64 0 0 1 128 0V${246 + dy}a21.33 21.33 0 0 1-42.67 0a21.33 21.33 0 0 1-42.67 0a21.33 21.33 0 0 1-42.66 0Z`;
+const F = (d, f, x = '') => `<path d="${d}" fill="${f}"${x}/>`;
+const S = (d, col, w, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"${x}/>`;
+const CL = (id, clip, inner) => `<clipPath id="lc-${id}">${[].concat(clip).map(d => `<path d="${d}"/>`).join('')}</clipPath><g clip-path="url(#lc-${id})">${inner}</g>`;
+const rand = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const f1 = n => Math.round(n * 10) / 10;
+/* carved strokes across a box, each a little uneven */
+function cuts(x0, y0, x1, y1, gap, w, col, seed, wob = 1.6, grow = 0){
+  const r = rand(seed); let out = '', i = 0;
+  for(let y = y0; y < y1; y += gap, i++){
+    const ww = (w + grow * i) * (.75 + r() * .5);
+    out += `<path d="M${x0} ${f1(y + (r() - .5) * wob)}Q${(x0 + x1) / 2} ${f1(y + (r() - .5) * wob * 2)} ${x1} ${f1(y + (r() - .5) * wob)}" stroke="${col}" stroke-width="${f1(ww)}" stroke-linecap="round" fill="none"/>`;
+  }
+  return out;
+}
+const cross = (x, y, r, col) => S(`M${x} ${y - r}V${y + r}M${x - r} ${y}H${x + r}`, col, 1.7);
+function sky(seed, col, n = 7, y1 = 120){
+  const r = rand(seed); let out = '';
+  for(let i = 0; i < n; i++){ const x = f1(20 + r() * 260), y = f1(16 + r() * y1); out += i % 3 ? `<circle cx="${x}" cy="${y}" r="${f1(1 + r() * 1.2)}" fill="${col}"/>` : cross(x, y, 4 + r() * 2, col); }
+  return out;
+}
+const ARCH = (x, top, w, base) => `M${x} ${base}V${top + w / 2}a${w / 2} ${w / 2} 0 0 1 ${w} 0V${base}`;
+const GHOST = 'M150 70C106 70 82 104 82 148V222q17 26 34 0t34 0t34 0t34 0V148C218 104 194 70 150 70Z';
 const PRINT = `${E(0, -4, 27, 40)}${E(0, 30, 21, 26)}${C(-21, -58, 9)}${C(-5, -66, 8)}${C(10, -66, 7)}${C(23, -59, 6.5)}${C(31, -47, 6)}`;
-const BOLT = 'M166 76L106 182H146L128 262L198 150H156Z';
-const RING_O = E(150, 170, 112, 26), RING_I = E(150, 170, 84, 13);
-const RING_FRONT = 'M38 170A112 26 0 0 0 262 170L234 170A84 13 0 0 1 66 170Z';
+const HILLS = 'M0 256Q70 238 150 250T300 244V300H0Z';
 
 const MOTIF = {
-  saucer:c => P('M118 170L80 256H220L182 170Z', c.b) + P('M110 152a40 40 0 0 1 80 0Z', c.w) + P(E(150, 160, 106, 24), c.a)
-    + OV('saucer', E(150, 160, 106, 24), P('M118 170L80 256H220L182 170Z', c.o)) + P(C(98, 162, 5) + C(150, 168, 5) + C(202, 162, 5), c.w),
-  ghost:c => P(C(218, 92, 34), c.b) + P(GHOST(16, -12), c.a)
-    + OV('ghost', C(218, 92, 34), P(GHOST(16, -12), c.o)) + P(GHOST(0, 0), c.w)
-    + P(R(123, 136, 14, 26, 7) + R(163, 136, 14, 26, 7), c.i),
-  foot:c => `<g transform="translate(118 214) rotate(-10) scale(1.22)">${P(PRINT, c.a)}</g><g transform="translate(188 106) rotate(8) scale(-1.22 1.22)">${P(PRINT, c.b)}</g>`,
-  planet:c => `<g transform="rotate(-16 150 170)">${P(RING_O + RING_I, c.b, ' fill-rule="evenodd"')}${P(C(150, 170, 58), c.a)}`
-    + OV('planet', C(150, 170, 58), P(RING_FRONT, c.o)) + `</g>` + P(C(236, 92, 11), c.w),
+  saucer:c => { const beam = 'M126 172L84 256H216L174 172Z', disc = E(150, 162, 104, 24);
+    return sky(11, c.k) + F(C(236, 70, 24), c.s) + CL('sb', beam, cuts(70, 178, 230, 262, 7, 3, c.k, 3, 2, .12))
+      + F(HILLS, c.k) + CL('sh', HILLS, cuts(0, 262, 300, 300, 7, 2, c.p, 8, 3))
+      + F('M110 156a40 36 0 0 1 80 0Z', c.k) + S('M122 142q10-14 26-16', c.p, 2.6)
+      + F(disc, c.s) + CL('sd', disc, cuts(40, 168, 260, 192, 5, 2.2, c.k, 5, 1)) + S(disc, c.k, 3)
+      + F(C(96, 161, 4.5) + C(150, 166, 4.5) + C(204, 161, 4.5), c.p); },
+  ghost:c => { const folds = [[186, 108, 3.4], [200, 122, 3.8], [174, 150, 2.6], [112, 198, 2.2], [146, 210, 2.2]]
+      .map(([x, y, w]) => S(`M${x} ${y}C${x + 10} ${y + 40} ${x - 8} ${y + 90} ${x + 4} 252`, c.p, w)).join('');
+    return sky(12, c.k) + F(C(224, 80, 32), c.s) + S('M44 268Q150 254 256 268', c.k, 2, ' opacity=".5"')
+      + F(GHOST, c.k) + CL('gf', GHOST, folds) + S('M104 118q12-30 40-36', c.p, 2.6)
+      + F(E(128, 148, 11, 17) + E(172, 148, 11, 17) + E(150, 190, 8, 11), c.p); },
+  foot:c => { const sole = E(0, -4, 27, 40) + E(0, 30, 21, 26), ridges = CL('ft', sole, cuts(-30, -30, 30, 58, 6, 1.1, c.p, 27, 1.4));
+    return F(C(230, 72, 28), c.s) + `<g transform="translate(150 178) rotate(-8) scale(1.5)">${F(PRINT, c.k)}${ridges}</g>`
+      + S('M60 256l6-14 4 14M76 256l4-10 4 10M222 256l5-13 5 13M238 256l4-9 4 9', c.k, 2.4) + S('M40 257H260', c.k, 2.4); },
+  planet:c => `<g transform="rotate(-16 150 170)">${S(E(150, 170, 116, 28), c.k, 8)}${F(C(150, 170, 58), c.s)}`
+    + CL('pl', C(150, 170, 58), cuts(86, 178, 214, 232, 7, 1.8, c.k, 21, 1.2, .35)) + S(C(150, 170, 58), c.k, 3)
+    + S('M34 170A116 28 0 0 0 266 170', c.k, 8) + `</g>` + sky(13, c.k, 9, 130),
   eye:c => { const alm = 'M58 170A118 118 0 0 1 242 170A118 118 0 0 1 58 170Z';
-    return P(alm, c.w) + P(C(150, 170, 42), c.a) + P(C(150, 170, 26), c.o) + P(C(150, 170, 13), c.i) + P(C(137, 156, 7), c.w); },
-  portal:c => P(ARCH(72, 82, 156, 256), c.a) + P(ARCH(92, 104, 116, 256), c.o) + P(ARCH(112, 126, 76, 256), c.w) + P(ARCH(130, 150, 40, 256), c.i),
-  hourglass:c => P('M104 92H196L150 172ZM150 172L196 250H104Z', c.a) + P('M118 116H182L150 172Z', c.o)
-    + P('M148 172h4v44h-4Z', c.o) + P('M150 210L176 250H124Z', c.o) + P(R(90, 78, 120, 14, 7) + R(90, 250, 120, 14, 7), c.w),
-  volcano:c => P('M44 256L120 140H180L256 256Z', c.a) + P('M120 140H180L171 154H129Z', c.b)
-    + P(C(134, 112, 18) + C(164, 92, 24) + C(190, 120, 15), c.w),
-  pyramid:c => P(C(98, 102, 22), c.b) + P('M150 78L254 256H46Z', c.a) + P('M150 78L254 256H150Z', c.o),
-  allseeing:c => `<g stroke="${c.b}" stroke-width="8" stroke-linecap="round">${[-60, -30, 0, 30, 60].map(a => `<path d="M150 46V24" transform="rotate(${a} 150 76)"/>`).join('')}</g>`
-    + P('M150 76L248 248H52Z', c.a) + P('M98 192A62 62 0 0 1 202 192A62 62 0 0 1 98 192Z', c.w) + P(C(150, 192, 15), c.i),
-  bolt:c => P(C(150, 168, 82), c.a) + P(BOLT, c.b, ' transform="translate(10 8)"')
-    + OV('bolt', C(150, 168, 82), P(BOLT, c.o, ' transform="translate(10 8)"')) + P(BOLT, c.w),
-  comet:c => P('M70 52L204 168L190 184Z', c.b) + P('M42 70L200 176L176 202Z', c.a)
-    + OV('comet', 'M70 52L204 168L190 184Z', P('M42 70L200 176L176 202Z', c.o)) + P(C(194, 190, 30), c.w),
-  tower:c => `<g fill="none" stroke-width="10" stroke-linecap="round"><path stroke="${c.a}" d="M124 82a38 38 0 0 0 0 44M176 82a38 38 0 0 1 0 44"/><path stroke="${c.b}" d="M102 64a66 66 0 0 0 0 80M198 64a66 66 0 0 1 0 80"/></g>`
-    + P('M150 112L184 256H167L150 176L133 256H116Z', c.w) + P(C(150, 104, 10), c.w),
-  crescent:c => P('M188 92A80 80 0 1 0 188 248A64 64 0 1 1 188 92Z', c.w) + P(SPARK(216, 120, 18), c.a) + P(SPARK(238, 176, 10) + SPARK(208, 214, 7), c.b),
-  pumpkin:c => { const L = E(116, 194, 44, 60), Rr = E(184, 194, 44, 60), M = E(150, 194, 46, 64);
-    return P(R(142, 114, 16, 26, 5), c.i) + P('M156 126q24-20 46-6q-22 18-46 6Z', c.b) + P(L + Rr, c.a) + P(M, c.b) + OV('pumpkin', [L, Rr], P(M, c.o)); },
-  blackhole:c => `<g transform="rotate(-12 150 170)">${P(RING_O + RING_I, c.b, ' fill-rule="evenodd"')}${P(C(150, 170, 48), c.i)}`
-    + `<circle cx="150" cy="170" r="54" fill="none" stroke="${c.w}" stroke-width="4"/>${P(RING_FRONT, c.a)}</g>`,
+    const lash = [-128, -112, -97, -83, -68, -52].map(a => { const t = a * Math.PI / 180, x = 150 + 118 * Math.cos(t), y = 243.9 + 118 * Math.sin(t); return `M${f1(x)} ${f1(y)}L${f1(x + 18 * Math.cos(t))} ${f1(y + 18 * Math.sin(t))}`; }).join('');
+    const rays = Array.from({ length: 24 }, (_, i) => { const t = i * Math.PI / 12; return `M${f1(150 + 18 * Math.cos(t))} ${f1(170 + 18 * Math.sin(t))}L${f1(150 + 37 * Math.cos(t))} ${f1(170 + 37 * Math.sin(t))}`; }).join('');
+    return S(lash, c.k, 4) + F(alm, c.p) + F(C(150, 170, 41), c.s) + S(rays, c.k, 1.6) + F(C(150, 170, 15), c.k) + F(C(138, 158, 6), c.p) + S(alm, c.k, 6); },
+  portal:c => sky(14, c.k, 6, 70) + F(ARCH(70, 80, 160, 256) + 'Z', c.k) + S(ARCH(80, 90, 140, 256), c.p, 2.6) + S(ARCH(90, 100, 120, 256), c.p, 1.6)
+    + F(ARCH(112, 130, 76, 256) + 'Z', c.s) + CL('po', ARCH(112, 130, 76, 256) + 'Z', cuts(112, 220, 188, 256, 6, 1.6, c.k, 4, 1, .3))
+    + F(C(150, 206, 6) + 'M142 256L145 216H155L158 256Z', c.k) + S('M30 257H270', c.k, 2.6),
+  hourglass:c => { const glass = 'M106 92H194C194 132 160 152 154 172C160 192 194 212 194 248H106C106 212 140 192 146 172C140 152 106 132 106 92Z';
+    return CL('hg', glass, F('M100 128H200V172H100Z', c.s) + cuts(100, 130, 200, 170, 6, 1.4, c.k, 7, .8) + F('M112 250Q150 204 188 250Z', c.s))
+      + S('M150 172V236', c.s, 3) + S(glass, c.k, 4.5) + S('M118 100q2 30 26 54', c.k, 1.6, ' opacity=".6"')
+      + F(R(92, 92, 9, 156, 3) + R(199, 92, 9, 156, 3), c.k) + F(R(84, 76, 132, 18, 5) + R(84, 246, 132, 18, 5), c.k)
+      + S('M92 85H208M92 255H208', c.p, 1.8); },
+  volcano:c => { const fan = Array.from({ length: 9 }, (_, i) => `M${122 + i * 7} 148L${54 + i * 24} 256`).join('');
+    return F(C(132, 104, 18) + C(162, 86, 24) + C(190, 112, 16), c.k) + S('M126 106a8 8 0 0 1 12-6M156 88a12 12 0 0 1 16-6M186 114a7 7 0 0 1 10-4', c.p, 2.2)
+      + F('M38 256L118 140H182L262 256Z', c.k) + CL('vo', 'M38 256L118 140H182L262 256Z', S(fan, c.p, 1.6))
+      + F('M118 140H182L174 154H126Z', c.s) + F('M136 152q6 30-2 56q12-16 10-56ZM164 152q-2 22 8 40q-2-22 2-40Z', c.s); },
+  pyramid:c => { const rays = Array.from({ length: 13 }, (_, i) => { const t = (-180 + i * 15) * Math.PI / 180; return `M${f1(150 + 70 * Math.cos(t))} ${f1(120 + 70 * Math.sin(t))}L${f1(150 + 126 * Math.cos(t))} ${f1(120 + 126 * Math.sin(t))}`; }).join('');
+    return S(rays, c.k, 3) + F(C(150, 120, 56), c.s) + F('M0 236H300V300H0Z', c.k) + CL('pg', 'M0 236H300V300H0Z', cuts(0, 250, 300, 300, 7, 2.2, c.p, 4, 2))
+      + F('M150 76L56 236L150 248L244 236Z', c.k) + CL('pyl', 'M150 76L56 236L150 248Z', cuts(40, 92, 160, 250, 9, 2.6, c.p, 2, 0))
+      + CL('pyr', 'M150 76L150 248L244 236Z', cuts(140, 100, 250, 250, 15, 1.6, c.p, 6, 0)); },
+  allseeing:c => { const hole = 'M150 120a24 24 0 0 1 13 44L172 214H128L137 164A24 24 0 0 1 150 120Z';
+    const screw = (x, y) => F(C(x, y, 6), c.p) + S(`M${x - 4} ${y + 4}L${x + 4} ${y - 4}`, c.k, 1.8);
+    return F(C(150, 166, 92), c.k) + S(C(150, 166, 82), c.p, 3) + S(C(150, 166, 76), c.p, 1.4)
+      + F(hole, c.s) + CL('ks', hole, cuts(120, 176, 180, 216, 6, 1.6, c.k, 9, .8, .25))
+      + screw(150, 96) + screw(150, 236) + screw(80, 166) + screw(220, 166); },
+  bolt:c => F(R(112, 236, 76, 20, 3), c.k) + S('M118 243H182', c.p, 1.8) + F(R(132, 128, 36, 110, 4), c.k)
+    + CL('tc', R(132, 128, 36, 110, 4), cuts(126, 134, 174, 234, 5, 1.5, c.p, 15, .6))
+    + F(E(150, 120, 50, 16), c.k) + S('M110 116q40-14 80 0', c.p, 2.2)
+    + S('M196 118L222 104L214 92L244 78L236 66L262 52M222 104L240 108M104 118L78 102L86 90L56 80L64 66L38 56M78 102L60 108M150 104L144 82L158 70L150 46', c.s, 4)
+    + S('M30 257H270', c.k, 2.6),
+  comet:c => sky(16, c.k, 9, 240) + F('M170 178L34 76L208 160Z', c.k) + F('M182 172L64 88L200 164Z', c.s) + S('M150 150L70 92M170 150L92 92', c.p, 1.6)
+    + F('M190 196L96 176L198 214Z', c.k)
+    + F(C(196, 186, 30), c.k) + S(C(196, 186, 21), c.p, 2.4) + S(C(196, 186, 12), c.p, 1.6) + F(C(196, 186, 4), c.s),
+  tower:c => { const xl = y => 150 - 28 * (y - 96) / 160, xr = y => 150 + 28 * (y - 96) / 160;
+    let zz = 'M' + f1(xl(112) + 2) + ' 112'; for(let y = 132, s = 1; y <= 252; y += 20, s ^= 1) zz += `L${f1((s ? xr(y) - 2 : xl(y) + 2))} ${y}`;
+    const waves = [22, 40, 58].map(r => { const a = 42 * Math.PI / 180; return `M${f1(150 + r * Math.cos(-a))} ${f1(92 + r * Math.sin(-a))}A${r} ${r} 0 0 1 ${f1(150 + r * Math.cos(a))} ${f1(92 + r * Math.sin(a))}M${f1(150 - r * Math.cos(-a))} ${f1(92 + r * Math.sin(-a))}A${r} ${r} 0 0 0 ${f1(150 - r * Math.cos(a))} ${f1(92 + r * Math.sin(a))}`; }).join('');
+    return S('M150 112L70 256M150 112L230 256', c.k, 1.4) + F('M150 96L178 256H122Z', c.k) + CL('tw', 'M150 96L178 256H122Z', S(zz, c.p, 1.8))
+      + S(waves, c.s, 6) + F(C(150, 92, 8), c.s) + S('M40 257H260', c.k, 2.6); },
+  crescent:c => { const moon = 'M188 92A80 80 0 1 0 188 248A64 64 0 1 1 188 92Z';
+    return sky(17, c.k, 10, 250) + F(moon, c.k) + CL('cr', moon, [86, 95, 105, 116].map((r, i) => S(C(188, 170, r), c.p, 2.6 - i * .4)).join(''))
+      + F('M214 102q0 16 16 16q-16 0-16 16q0-16-16-16q16 0 16-16Z', c.s) + F(C(236, 226, 11), c.s); },
+  pumpkin:c => { const L = E(116, 196, 44, 60), Rr = E(184, 196, 44, 60), M = E(150, 196, 46, 64);
+    return S('M140 114q-22-10-28 6q-4 14 10 12', c.k, 2.4) + F('M144 134L140 110Q150 104 158 108L156 134Z', c.k)
+      + F('M158 120q26-22 52-6q-26 20-52 6Z', c.k) + S('M164 120q20-6 38-6', c.p, 1.4)
+      + F(L + Rr, c.s) + F(M, c.s) + CL('pk', [L, Rr], cuts(60, 214, 240, 258, 6, 1.5, c.k, 19, 1, .2)) + S(L + Rr + M, c.k, 3); },
+  blackhole:c => `<g transform="rotate(-12 150 170)">${[132, 148].map((rx, i) => S(E(150, 170, rx, rx / 4), c.k, 1.3, ` opacity="${.55 - i * .2}"`)).join('')}`
+    + S(E(150, 170, 112, 27), c.s, 11) + F(C(150, 170, 50), c.k) + S(C(150, 170, 43), c.p, 1.4)
+    + S('M38 170A112 27 0 0 0 262 170', c.s, 11) + S('M44 174A106 23 0 0 0 256 174', c.k, 1.6) + `</g>` + sky(18, c.k, 8, 100),
   mesa:c => { const mesa = 'M30 256L52 202H160L172 230L186 256Z', cact = `${R(196, 132, 28, 124, 14)}M196 214H182a12 12 0 0 1-12-12V170a10 10 0 0 1 20 0V194h6ZM224 194h10V160a10 10 0 0 1 20 0V196a12 12 0 0 1-12 12H224Z`;
-    return P(C(112, 196, 44), c.w) + P(mesa, c.a) + P(cact, c.b) + OV('mesa', mesa, P(cact, c.o)); }
+    let ribs = ''; for(let x = 176; x <= 252; x += 7) ribs += `M${x} 128V256`;
+    return F(C(108, 196, 48), c.s) + F(mesa, c.k) + CL('ms', mesa, cuts(30, 212, 190, 256, 8, 2, c.p, 23, 1.4)) + F(cact, c.k) + CL('ct', cact, S(ribs, c.p, 1.3)) + S('M20 257H280', c.k, 2.6); }
 };
 
-/* Each subject owns a motif and a few ink pairings: [paper, ink a, ink b] */
+/* Each subject: its motif and a few printings [ground, spot] */
 const LOOK = {
-  encounters:{ m:'saucer', p:[['cobalt','pink','sun'],['navy','pink','sun'],['plum','mint','sun']] },
-  ghosts:{ m:'ghost', p:[['mint','navy','lilac'],['plum','lilac','sun'],['teal','navy','sun']] },
-  cryptids:{ m:'foot', p:[['tang','navy','sun'],['sun','tang','cobalt'],['mint','plum','sun']] },
-  space:{ m:'planet', p:[['lilac','tang','sun'],['navy','tang','pink'],['cobalt','sun','pink']] },
-  mind:{ m:'eye', p:[['sun','cobalt','pink'],['pink','cobalt','sun'],['lilac','teal','sun']] },
-  beyond:{ m:'portal', p:[['lilac','pink','navy'],['pink','sun','cobalt'],['navy','lilac','pink']] },
-  time:{ m:'hourglass', p:[['teal','sun','pink'],['cobalt','sun','pink'],['plum','tang','sun']] },
-  prophecy:{ m:'volcano', p:[['tang','navy','sun'],['pink','plum','sun'],['sun','tang','pink']] },
-  ancient:{ m:'pyramid', p:[['sun','tang','pink'],['tang','sun','pink'],['cobalt','sun','tang']] },
-  secrets:{ m:'allseeing', p:[['navy','mint','sun'],['ink','sun','pink'],['plum','sun','mint']] },
-  science:{ m:'bolt', p:[['cobalt','pink','sun'],['mint','cobalt','pink'],['ink','cobalt','sun']] },
-  sky:{ m:'comet', p:[['navy','sun','pink'],['plum','sun','mint'],['cobalt','sun','tang']] },
-  openlines:{ m:'tower', p:[['pink','sun','tang'],['tang','sun','pink'],['cobalt','pink','sun']] },
-  halloween:{ m:'pumpkin', p:[['plum','tang','sun'],['ink','tang','sun'],['navy','tang','pink']] },
-  darkmatter:{ m:'blackhole', p:[['ink','lilac','pink'],['navy','pink','sun'],['plum','mint','sun']] },
-  desert:{ m:'mesa', p:[['tang','plum','mint'],['pink','plum','teal'],['sun','tang','teal']] },
-  night:{ m:'crescent', p:[['navy','pink','sun'],['cobalt','tang','sun'],['plum','tang','sun']] }
+  encounters:{ m:'saucer', p:[['paper','red'],['ink','red'],['paper','teal']] },
+  ghosts:{ m:'ghost', p:[['ink','red'],['ink','teal'],['ink','ochre']] },
+  cryptids:{ m:'foot', p:[['paper','ochre'],['paper','red'],['ink','ochre']] },
+  space:{ m:'planet', p:[['ink','ochre'],['paper','red'],['ink','rose']] },
+  mind:{ m:'eye', p:[['paper','cobalt'],['paper','red'],['ink','teal']] },
+  beyond:{ m:'portal', p:[['paper','ochre'],['ink','rose'],['paper','red']] },
+  time:{ m:'hourglass', p:[['paper','red'],['ink','ochre'],['paper','teal']] },
+  prophecy:{ m:'volcano', p:[['paper','red'],['ink','red'],['paper','ochre']] },
+  ancient:{ m:'pyramid', p:[['paper','red'],['paper','ochre'],['ink','red']] },
+  secrets:{ m:'allseeing', p:[['paper','red'],['ink','ochre'],['paper','teal']] },
+  science:{ m:'bolt', p:[['ink','cobalt'],['paper','cobalt'],['ink','ochre']] },
+  sky:{ m:'comet', p:[['ink','red'],['paper','cobalt'],['ink','ochre']] },
+  openlines:{ m:'tower', p:[['paper','red'],['ink','red'],['paper','cobalt']] },
+  halloween:{ m:'pumpkin', p:[['ink','ochre'],['paper','red'],['ink','red']] },
+  darkmatter:{ m:'blackhole', p:[['paper','rose'],['ink','teal'],['paper','red']] },
+  desert:{ m:'mesa', p:[['paper','red'],['paper','ochre'],['ink','rose']] },
+  night:{ m:'crescent', p:[['ink','ochre'],['paper','cobalt'],['ink','red']] }
 };
+const printing = (kind, seed) => { const L = LOOK[kind] || LOOK.night, [g, s] = L.p[seed % L.p.length]; return { L, bg:g === 'ink' ? INK : PAPER, c:{ k:g === 'ink' ? PAPER : INK, p:g === 'ink' ? INK : PAPER, s:SPOT[s] } }; };
 
 function posterSVG(kind, seed, layout){
-  const L = LOOK[kind] || LOOK.night, pal = L.p[seed % L.p.length].map(k => PAL[k]);
-  const bg = pal[0], c = { a:pal[1], b:pal[2], o:mult(pal[1], pal[2]), w:'#FFFFFF', i:PAL.ink };
-  if([PAL.sun, PAL.mint, PAL.lilac, PAL.tang, PAL.pink].includes(bg)) c.i = PAL.navy;
-  const v = (seed >>> 3) % 4, tone = shade(bg, .07);
-  /* the one background device: broadcast rings from a corner, or a horizon */
-  const rings = (x, y) => `<g fill="none" stroke="${tone}" stroke-width="9">${[110, 160, 210, 260].map(r => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`;
-  const field = v === 0 ? rings(0, 300) : v === 1 ? rings(300, 0) : v === 2 ? `<circle cx="150" cy="470" r="240" fill="${tone}"/>` : '';
-  const stars = ['crescent','comet','saucer','planet','blackhole'].includes(L.m) ? [0,1,2,3].map(i => { const h = Math.imul(seed + 1, 2654435761 + i * 40503) >>> 0; return `<circle cx="${24 + h % 252}" cy="${18 + (h >>> 9) % 96}" r="${1.8 + (h >>> 17) % 2}" fill="#fff" opacity=".8"/>`; }).join('') : '';
-  let sc = [1, .94, 1.04, .97][(seed >>> 6) % 4], dx = [0, -10, 10, 0][(seed >>> 8) % 4], dy = 0;
+  const { L, bg, c } = printing(kind, seed);
+  let sc = [1, .95, 1.04, .97][(seed >>> 6) % 4], dx = [0, -8, 8, 0][(seed >>> 8) % 4], dy = 0;
   if(layout === 'hero'){ sc = .74; dx = 62; dy = 58; }          // leaves the top left clear for a title
   if(layout === 'banner'){ sc = .7; dx = 88; dy = 14; }         // leaves the left side clear
   if(layout === 'tile'){ sc = .66; dx = 46; dy = -44; }         // lifts the art clear of the name at the bottom left
   const tf = `translate(${150 + dx} ${170 + dy}) scale(${sc}) translate(-150 -170)`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice"><rect width="300" height="300" fill="${bg}"/>${field}${stars}<g transform="${tf}">${MOTIF[L.m](c)}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" preserveAspectRatio="xMidYMid slice"><rect width="300" height="300" fill="${bg}"/><g transform="${tf}">${MOTIF[L.m](c)}</g></svg>`;
 }
+function posterBg(kind, seed){ return printing(kind, seed).bg; }
+const shade = (hex, t) => { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255, m = v => Math.round(v * (1 - t)); return '#' + [m(r), m(g), m(b)].map(v => v.toString(16).padStart(2, '0')).join(''); };
 
-function posterBg(kind, seed){ const L = LOOK[kind] || LOOK.night; return PAL[L.p[seed % L.p.length][0]]; }
-
-/* ================= Programmes and collections ================= */
 const PROGS = {
   cc:{ name:'Coast to Coast AM', short:'Coast to Coast', look:'night', about:'The nightly flagship, broadcast from Art’s home in Pahrump, Nevada.' },
   dl:{ name:'Dreamland', short:'Dreamland', look:'sky', about:'The weekend companion show Art created, named after Area 51.' },
@@ -426,7 +468,7 @@ function renderListen(p){
   const hs = $('#heroes', p.sc), dots = $$('.dots i', p.sc);
   hs.addEventListener('scroll', () => { const i = Math.round(hs.scrollLeft / (hs.firstElementChild.offsetWidth + 12)); dots.forEach((d, j) => d.classList.toggle('on', i === j)); }, { passive:true });
 }
-const progTiles = () => PROG_ORDER.map(c => `<button type="button" class="tile" data-do="prog" data-prog="${c}">${progPoster(c, 'tile')}<span class="tx"><b>${esc(PROGS[c].name)}</b><small>${plural(EPS.filter(e => e.prog === c).length, 'night')}</small></span></button>`).join('');
+const progTiles = () => PROG_ORDER.map(c => `<button type="button" class="tile" data-do="prog" data-prog="${c}" style="--ink:${inkOn(posterBg(PROGS[c].look, progSeed(c)))}">${progPoster(c, 'tile')}<span class="tx"><b>${esc(PROGS[c].name)}</b><small>${plural(EPS.filter(e => e.prog === c).length, 'night')}</small></span></button>`).join('');
 
 /* ================= Browse ================= */
 function buildBrowse(){
@@ -436,7 +478,7 @@ function buildBrowse(){
     p.sc.innerHTML = `<div class="big-t"><h1>Browse</h1></div><p class="sub-t">${plural(EPS.length, 'show')}${first ? `, ${first.year} to ${last.year}` : ''}</p>
       <div class="seg" role="tablist">${[['cols','Collections'],['progs','Shows'],['years','Years'],['guests','Guests']].map(([k, l]) => `<button type="button" role="tab" data-mode="${k}" class="${mode === k ? 'on' : ''}" aria-selected="${mode === k}">${l}</button>`).join('')}</div><div id="bw"></div>`;
     const box = $('#bw', p.sc);
-    if(mode === 'cols') box.innerHTML = `<div class="grid">${COLS.map(c => `<button type="button" class="tile" data-do="col" data-col="${c.k}">${colPoster(c.k, 'tile')}<span class="tx"><b>${esc(c.name)}</b><small>${plural(BYCOL[c.k].length, 'night')}</small></span></button>`).join('')}</div>`;
+    if(mode === 'cols') box.innerHTML = `<div class="grid">${COLS.map(c => `<button type="button" class="tile" data-do="col" data-col="${c.k}" style="--ink:${inkOn(posterBg(c.k, colSeed(c.k)))}">${colPoster(c.k, 'tile')}<span class="tx"><b>${esc(c.name)}</b><small>${plural(BYCOL[c.k].length, 'night')}</small></span></button>`).join('')}</div>`;
     if(mode === 'progs') box.innerHTML = `<div class="grid progs">${progTiles()}</div>`;
     if(mode === 'years'){ const c = {}; EPS.forEach(e => { if(e.year) c[e.year] = (c[e.year] || 0) + 1; }); box.innerHTML = `<div class="years">${Object.keys(c).sort().map(y => `<button type="button" class="yr" data-do="year" data-year="${y}"><b>${y}</b><small>${plural(c[y], 'night')}</small></button>`).join('')}</div>`; }
     if(mode === 'guests') guestList(box);
@@ -522,7 +564,7 @@ function buildSearch(){
   const idle = () => {
     res.innerHTML = (st.searches.length ? `<div class="sec" style="margin-top:6px"><div class="sec-h"><h2>Recent</h2><button type="button" data-do="clearSearches">Clear</button></div><div class="chips wrap">${st.searches.map(s => `<button type="button" class="chip" data-do="find" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : '') +
       `<div class="sec" style="margin-top:${st.searches.length ? 28 : 6}px"><div class="sec-h"><h2>Try</h2></div><div class="chips wrap">${['Bigfoot','Mel’s Hole','Hale-Bopp','Area 51','Shadow people','Time travel','Remote viewing','Chupacabra','Coast to Coast 1997'].map(s => `<button type="button" class="chip" data-do="find" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>
-       <div class="sec"><div class="sec-h"><h2>Collections</h2></div><div class="grid">${COLS.slice(0, 6).map(c => `<button type="button" class="tile" data-do="col" data-col="${c.k}">${colPoster(c.k, 'tile')}<span class="tx"><b>${esc(c.name)}</b><small>${plural(BYCOL[c.k].length, 'night')}</small></span></button>`).join('')}</div></div>
+       <div class="sec"><div class="sec-h"><h2>Collections</h2></div><div class="grid">${COLS.slice(0, 6).map(c => `<button type="button" class="tile" data-do="col" data-col="${c.k}" style="--ink:${inkOn(posterBg(c.k, colSeed(c.k)))}">${colPoster(c.k, 'tile')}<span class="tx"><b>${esc(c.name)}</b><small>${plural(BYCOL[c.k].length, 'night')}</small></span></button>`).join('')}</div></div>
        <p class="note">Search looks through show titles, guests and subjects, and every word said on air in the nights that have transcripts.</p>`;
   };
   const draw = () => {

@@ -61,6 +61,8 @@ body.playing-bar .sc{ padding-bottom:calc(var(--sb) + var(--tab) + 100px); }
 
 /* ===== Posters ===== */
 .post{ position:relative; display:block; width:100%; aspect-ratio:1; border-radius:var(--rs); overflow:hidden; background:var(--card); flex:none; }
+/* a hairline keeps ink-printed art from melting into a black page */
+.post::before{ content:''; position:absolute; inset:0; border-radius:inherit; box-shadow:inset 0 0 0 1px rgba(255,255,255,.09); z-index:1; pointer-events:none; }
 .post svg{ width:100%; height:100%; stroke:none; }
 /* a fine print grain over the art, so the flat colour reads as ink on paper */
 .post::after{ content:''; position:absolute; inset:0; background:url(img/grain.png) 0 0/80px 80px; mix-blend-mode:soft-light; opacity:.55; pointer-events:none; }
@@ -100,12 +102,11 @@ body.playing-bar .sc{ padding-bottom:calc(var(--sb) + var(--tab) + 100px); }
 
 /* Collections grid and programme tiles */
 .grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:0 var(--m); }
-.tile{ position:relative; border-radius:var(--r); overflow:hidden; aspect-ratio:1; color:#fff; text-align:left; }
+.tile{ position:relative; border-radius:var(--r); overflow:hidden; aspect-ratio:1; color:var(--ink, #fff); text-align:left; }
 .tile .post{ position:absolute; inset:0; border-radius:0; aspect-ratio:auto; height:100%; }
-.tile .tx{ position:absolute; left:12px; right:12px; bottom:10px; text-shadow:0 1px 10px rgba(0,0,0,.35); }
+.tile .tx{ position:absolute; left:12px; right:12px; bottom:10px; }
 .tile b{ display:block; font-size:1.02rem; font-weight:800; letter-spacing:-.02em; line-height:1.05; }
 .tile small{ font-size:.74rem; opacity:.9; font-weight:600; }
-.tile::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:52%; background:linear-gradient(transparent, rgba(0,0,0,.42)); }
 .tile .tx{ z-index:1; }
 .progs .tile{ aspect-ratio:2/1; grid-column:span 2; }
 .years{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px; padding:0 var(--m); }
