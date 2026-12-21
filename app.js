@@ -252,6 +252,7 @@ const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 
 const inkOn = bg => lum(bg) > .32 ? '#0A0A14' : '#FFFFFF';   // dark type on light posters, white on dark ones
 const colSeed = k => hashStr(k) + 1, progSeed = p => hashStr(p) + 2;
 const epPoster = e => poster(e.look, e.seed);
+const emptyArt = kind => `<span class="empty-art" aria-hidden="true">${posterSVG(kind, 1)}</span>`;   // a small print over every empty screen
 const colPoster = (k, layout) => poster(k, colSeed(k), '', layout);
 const progPoster = (p, layout) => poster(PROGS[p].look, progSeed(p), '', layout);
 
@@ -262,6 +263,29 @@ const WEEKDAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','S
 const PROPER = new Set(['Mars','Roswell','Atlantis','Lemuria','Egypt','Hoagland','Montauk','Bigfoot','Nostradamus','Tesla','Sphinx','Stonehenge','Vatican','Fatima','Jesus','Waco','Dulce','Kecksburg','Rendlesham','Chupacabra','Mothman','Sumer','Anunnaki','Maya','Illuminati','Yeti','Loch Ness','Skunk Ape','Planet X','Hale-Bopp','Phoenix Lights','Area 51','Philadelphia Experiment','New World Order','Men in Black','The Moon','The Bible','Y2K','Dogman','Thunderbird','Apollo','Shroud of Turin','Bermuda Triangle','Oklahoma City','Open Lines','Ghost to Ghost']);
 const inline = t => PROPER.has(t) || /[A-Z]{2}|\d/.test(t) ? t.replace(/^The /, 'the ') : t.charAt(0).toLowerCase() + t.slice(1);
 const cleanTag = t => !/[’']s\b/.test(t) && t.split(/\s+/).length <= 3 && t.length <= 28;
+/* ================= Guests: who they are ================= */
+let GINFO = {};   // name -> { d: short description from Wikidata (CC0) }
+const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+const art = d => /^(eu|uni|one|us)/i.test(d) ? 'a' : /^[aeiou]/i.test(d) ? 'an' : 'a';
+const gDesc = g => GINFO[g] && GINFO[g].d || '';
+function loadGuests(){
+  return fetch('guests.json').then(r => r.ok ? r.json() : {}).then(j => { GINFO = j || {};
+    EPS.forEach(e => e.guests.forEach(g => { if(gDesc(g)) e.hay += ' | ' + gDesc(g).toLowerCase(); })); }).catch(() => {});
+}
+function guestFacts(g){
+  const list = chrono(GUESTS.get(g) || []), years = list.map(e => e.year).filter(Boolean);
+  const subj = new Map(), co = new Map();
+  list.forEach(e => {
+    [...new Set(e.subjects.concat(e.tags))].forEach(t => { if(e.guests.includes(t) || GUESTS.has(t) || g.split(' ').some(w => w.length > 3 && t.includes(w)) || !cleanTag(t) || /open lines|ghost to ghost|halloween/i.test(t)) return; subj.set(t, (subj.get(t) || 0) + 1); });
+    e.guests.forEach(o => { if(o !== g) co.set(o, (co.get(o) || 0) + 1); });
+  });
+  return { list, first:years[0], last:years[years.length - 1], progs:[...new Set(list.map(e => e.prog))],
+    top:[...subj].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t), co:[...co].sort((a, b) => b[1] - a[1]) };
+}
+/* one line under a guest's name: what they do, else how often they were on */
+function guestLine(g){ const d = gDesc(g), n = (GUESTS.get(g) || []).length; return d ? cap(d) : n > 1 ? `On with Art ${plural(n, 'time')}` : 'On with Art once'; }
+const guestRow = g => `<button type="button" class="gi" data-do="guest" data-guest="${esc(g)}"><span>${esc(g)}<small>${esc(guestLine(g))}</small></span><span class="v">${(GUESTS.get(g) || []).length > 1 ? (GUESTS.get(g) || []).length + ' ' : ''}›</span></button>`;
+
 function describe(e){
   const pick = (arr, salt) => arr[(e.seed >>> salt) % arr.length];
   const g = e.guests.slice(0, 3), who = listJoin(g), many = g.length > 1;
@@ -278,7 +302,8 @@ function describe(e){
   const second = more.length ? pick([`Along the way: ${listJoin(more)}.`, `Also on the night: ${listJoin(more)}.`, `Talk turns to ${listJoin(more)}.`], 5) : '';
   let when = '';
   if(e.date.length === 10){ const d = new Date(e.date + 'T12:00:00Z'); when = `Broadcast ${WEEKDAYS[d.getUTCDay()]} ${niceDate(e.date, true)}.`; }
-  return [first, second, when].filter(Boolean).join(' ');
+  const who2 = g.slice(0, 2).filter(gDesc).map(x => `${x} is ${art(gDesc(x))} ${gDesc(x)}.`).join(' ');
+  return [first, who2, second, when].filter(Boolean).join(' ');
 }
 
 /* ================= Search: titles and guests, plus every word said on air ================= */
@@ -440,7 +465,25 @@ function tonight(){
   const best = all.slice().sort((a, b) => Math.abs(doy(a.date) - t) - Math.abs(doy(b.date) - t))[0];
   return { exact:false, list:best ? all.filter(e => e.date.slice(5) === best.date.slice(5)) : [] };
 }
-const daily = (list, n, salt) => { const h = dayHash(salt); const out = list.slice(); for(let i = out.length - 1; i > 0; i--){ const j = (h ^ (i * 2654435761)) % (i + 1); [out[i], out[j]] = [out[j], out[i]]; } return out.slice(0, n); };
+const daily = (list, n, salt) => { const h = dayHash(salt); const out = list.slice(); for(let i = out.length - 1; i > 0; i--){ const j = ((h ^ Math.imul(i, 2654435761)) >>> 0) % (i + 1); [out[i], out[j]] = [out[j], out[i]]; } return out.slice(0, n); };
+/* Tune in: Art's night runs 10pm to 3am on your clock. Tune in during those hours and you land in a show from this
+   date at the point it would have reached; any other time it starts tonight's show from the top. */
+function liveNow(){
+  const now = new Date(), h = now.getHours(), on = h >= 22 || h < 3;
+  const day = new Date(now); if(h < 3) day.setDate(day.getDate() - 1);
+  const t = on ? ((h >= 22 ? h - 22 : h + 2) * 3600 + now.getMinutes() * 60 + now.getSeconds()) : 0;
+  const md = `${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+  const pool = EPS.filter(e => e.prog === 'cc' && e.date.length === 10 && total(e) >= 2 * 3600);
+  const doy = d => +d.slice(5, 7) * 31 + +d.slice(8, 10), tgt = doy('2000-' + md), dist = e => { const x = Math.abs(doy(e.date) - tgt); return Math.min(x, 403 - x); };
+  const best = Math.min(...pool.map(dist)), cands = pool.filter(e => dist(e) === best);
+  const e = cands[hashStr(day.toDateString() + 'live') % cands.length];
+  return e ? { e, t:Math.min(t, Math.max(0, total(e) - 600)), on } : null;
+}
+function tuneHTML(){
+  const L = liveNow(); if(!L) return '';
+  const { e, t, on } = L;
+  return `<button type="button" class="tune" data-do="tune">${epPoster(e)}<span class="tx"><small>${on ? '<i class="lamp">On air</i>Tune in' : 'Art’s on from 10pm. Start tonight’s show'}</small><b>${esc(e.who)}</b><span>${esc(niceDate(e.date))}${on ? `, ${dur(t) || 'just started'} in` : ''}</span></span><span class="go" aria-hidden="true">${IC.play}</span></button>`;
+}
 function buildListen(){
   const p = page({ title:'Listen' });
   p.live = () => renderListen(p);
@@ -456,6 +499,7 @@ function renderListen(p){
   const ios = /iP(hone|ad|od)/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const now = new Date();
   p.sc.innerHTML = `<div class="big-t"><h1>Listen</h1><button type="button" class="round" data-do="settings" aria-label="Settings">${IC.gear}</button></div>
+    ${tuneHTML()}
     ${ios && !home && st.hint ? `<div class="hint"><div><b>Add it to your Home Screen</b>Tap ${IC.share} Share in Safari, then Add to Home Screen. It opens full screen and plays with the phone locked.</div><button type="button" class="x" data-do="hideHint" aria-label="Hide">${IC.x}</button></div>` : ''}
     <div class="heroes" id="heroes">${heroes.map(c => `<button type="button" class="hero" data-do="col" data-col="${c.k}" style="--ink:${inkOn(posterBg(c.k, colSeed(c.k)))}">${colPoster(c.k, 'hero')}<span class="tx"><small>Collection</small><b>${esc(c.name)}</b><span>${esc(c.blurb)}</span></span><span class="foot"><span>${plural(BYCOL[c.k].length, 'night')}</span><span class="go" aria-hidden="true">${IC.play}</span></span></button>`).join('')}</div>
     <div class="dots" aria-hidden="true">${heroes.map((c, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
@@ -492,7 +536,7 @@ function guestList(box){
   const all = [...GUESTS.keys()].filter(g => GUESTS.get(g).length > 1 || GUESTS.get(g).some(e => e.tags.includes(g))).sort((a, b) => last(a).localeCompare(last(b)));
   box.innerHTML = `<div class="sbar">${IC.mag}<input type="search" placeholder="Find a guest" aria-label="Find a guest" autocomplete="off" autocorrect="off"></div><div class="group" id="gl"></div>`;
   const draw = q => { q = q.trim().toLowerCase(); const l = all.filter(g => !q || g.toLowerCase().includes(q)).slice(0, 400);
-    $('#gl', box).innerHTML = l.length ? l.map(g => `<button type="button" class="gi" data-do="guest" data-guest="${esc(g)}"><span>${esc(g)}</span><span class="v">${GUESTS.get(g).length}</span></button>`).join('') : `<div class="empty"><b>No guest by that name</b>Try part of a surname.</div>`; };
+    $('#gl', box).innerHTML = l.length ? l.map(guestRow).join('') : `<div class="empty">${emptyArt('ghosts')}<b>No guest by that name</b>Try part of a surname.</div>`; };
   $('input', box).addEventListener('input', ev => draw(ev.target.value)); draw('');
 }
 
@@ -516,7 +560,17 @@ function openCol(k){ const c = COL[k], list = BYCOL[k]; listPage({ title:c.name,
 function openProg(code){ const P = PROGS[code], list = EPS.filter(e => e.prog === code); listPage({ title:P.name, list, chips:yearChips(list), head:{ over:true, ink:inkOn(posterBg(P.look, progSeed(code))), html:`<div class="col-art" style="--ink:${inkOn(posterBg(P.look, progSeed(code)))}">${progPoster(code, 'banner')}<div class="tx"><small>Programme</small><h1>${esc(P.name)}</h1><p>${esc(P.about)} ${plural(list.length, 'night')}, ${span(list)}.</p></div></div>` } }); }
 function openYear(y){ const list = EPS.filter(e => e.year === y), ps = PROG_ORDER.filter(c => list.some(e => e.prog === c));
   listPage({ title:y, list, head:{ html:`<div class="big-t"><h1>${y}</h1></div>` }, chips:ps.length > 1 ? { html:f => ps.map(c => `<button type="button" class="chip${f === c ? ' on' : ''}" data-chip="${c}">${esc(PROGS[c].short)}</button>`).join(''), match:(e, c) => e.prog === c } : null }); }
-function openGuest(g){ const list = chrono(GUESTS.get(g) || []); listPage({ title:g, list, head:{ html:`<div class="big-t"><h1>${esc(g)}</h1></div>` } }); }
+function openGuest(g){
+  const F = guestFacts(g), n = F.list.length, d = gDesc(g);
+  const when = F.first ? (F.first === F.last ? ` in ${F.first}` : `, ${F.first} to ${F.last}`) : '';
+  const on = F.progs.length > 1 ? `, across ${listJoin(F.progs.map(p => PROGS[p].name))}` : F.progs[0] ? ` on ${PROGS[F.progs[0]].name}` : '';
+  const line = `On with Art ${n === 1 ? 'once' : plural(n, 'time')}${when}${on}.` + (F.top.length ? ` Talk tends to turn to ${listJoin(F.top.map(inline))}.` : '');
+  const head = `<div class="show-head guest-head"><small>Guest</small><h1>${esc(g)}</h1>${d ? `<p class="what">${esc(cap(d))}</p>` : ''}<p class="desc">${esc(line)}</p></div>
+    <div class="facts"><div><small>Nights</small><b>${n}</b></div><div><small>First</small><b>${esc(F.first || '?')}</b></div><div><small>Last</small><b>${esc(F.last || '?')}</b></div></div>
+    ${F.co.length ? `<div class="sec"><div class="sec-h"><h2>On the same nights</h2></div><div class="chips">${F.co.slice(0, 16).map(([o, k]) => `<button type="button" class="chip" data-do="guest" data-guest="${esc(o)}">${esc(o)}${k > 1 ? ` <span class="n">${k}</span>` : ''}</button>`).join('')}</div></div>` : ''}
+    ${d ? `<p class="file" style="margin-top:14px">Description from Wikidata.</p>` : ''}`;
+  listPage({ title:g, list:F.list, chips:yearChips(F.list), head:{ html:head } });
+}
 function openTonight(){ const tn = tonight(); listPage({ title:'On this night', list:tn.list, head:{ html:`<div class="big-t"><h1>On this night</h1></div><p class="sub-t">${esc(niceDate(tn.list[0].date, true).replace(/ \d{4}$/, ''))}, across the years</p>` } }); }
 
 /* ================= One show ================= */
@@ -541,7 +595,7 @@ function openShow(e, found){
       </div>
       <div class="facts"><div><small>Aired</small><b>${esc(niceDate(e.date))}</b></div><div><small>Length</small><b>${esc(dur(total(e)) || 'Unknown')}</b></div><div><small>${e.no ? 'Show' : 'Year'}</small><b>${e.no ? 'No. ' + e.no.toLocaleString('en-GB') : esc(e.year || '?')}</b></div></div>
       ${found && found.said ? `<div class="found"><div><b>“${esc(found.q)}” comes up ${plural(found.c, 'time')}</b><small>${found.timed ? 'First around ' + clock(found.m * 60) : 'In a different recording of this night, so no time to jump to'}</small></div>${found.timed ? `<button type="button" data-do="jump" data-id="${esc(e.id)}" data-t="${found.m * 60}">Jump there</button>` : ''}</div>` : ''}
-      ${e.guests.length ? `<div class="sec"><div class="sec-h"><h2>Guests</h2></div><div class="chips wrap">${e.guests.map(g => `<button type="button" class="chip" data-do="guest" data-guest="${esc(g)}">${esc(g)}</button>`).join('')}</div></div>` : ''}
+      ${e.guests.length ? `<div class="sec"><div class="sec-h"><h2>${e.guests.length > 1 ? 'Guests' : 'Guest'}</h2></div><div class="group">${e.guests.map(guestRow).join('')}</div></div>` : ''}
       ${subj.length ? `<div class="sec"><div class="sec-h"><h2>Comes up</h2></div><div class="chips wrap">${subj.map(s => `<button type="button" class="chip" data-do="find" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : ''}
       <div class="sec mo-box" hidden><div class="sec-h"><h2>Jump to</h2></div><div class="moments"></div></div>
       <div class="sec"><div class="group"><button type="button" class="gi" data-do="played" data-id="${esc(e.id)}"><span>${played(e.id) ? 'Mark as not played' : 'Mark as played'}</span>${IC.check}</button><button type="button" class="gi" data-do="prog" data-prog="${e.prog}"><span>More ${esc(PROGS[e.prog].name)}</span><span class="v">›</span></button>${e.year ? `<button type="button" class="gi" data-do="year" data-year="${e.year}"><span>More from ${e.year}</span><span class="v">›</span></button>` : ''}</div></div>
@@ -571,7 +625,7 @@ function buildSearch(){
     if(!last) return;
     const { list, spoken: sp, ignored, indexed } = last, q = inp.value.trim();
     const l = sort === 'most' ? list.slice().sort((a, b) => b.c - a.c || (a.e.date || '9').localeCompare(b.e.date || '9')) : list.slice().sort((a, b) => (a.e.date || '9999').localeCompare(b.e.date || '9999'));
-    if(!l.length){ res.innerHTML = `<div class="empty"><b>Nothing for “${esc(q)}”</b>Check the spelling, or try fewer words, a surname, or a year.</div>`; return; }
+    if(!l.length){ res.innerHTML = `<div class="empty">${emptyArt('secrets')}<b>Nothing for “${esc(q)}”</b>Check the spelling, or try fewer words, a surname, or a year.</div>`; return; }
     res.innerHTML = `<div class="count"><span>${plural(l.length, 'show')}</span>${sp ? `<div class="seg"><button type="button" data-sort="old" class="${sort === 'old' ? 'on' : ''}">Oldest first</button><button type="button" data-sort="most" class="${sort === 'most' ? 'on' : ''}">Most said</button></div>` : ''}</div>
       ${ignored && ignored.length ? `<p class="note">“${esc(ignored.join('”, “'))}” is said on most nights, so it’s left out of the search.</p>` : ''}
       ${!indexed ? `<p class="note">Searching titles, guests and subjects. Searching every word said on air will be ready after the next weekly update.</p>` : ''}
@@ -596,6 +650,19 @@ function buildSearch(){
 }
 
 /* ================= Library ================= */
+/* Your log: what you've heard, and how far through each year you are */
+function logHTML(){
+  let secs = 0; const done = new Set(), heard = new Set();
+  Object.entries(st.pos).forEach(([id, p]) => { const e = get(id); if(!e) return; const fin = played(id); secs += fin ? (p.d || total(e)) : (p.t || 0);
+    if(fin) done.add(id); if(fin || p.t > 1800) e.guests.forEach(g => heard.add(g)); });
+  const by = {}; EPS.forEach(e => { if(!e.year) return; (by[e.year] = by[e.year] || [0, 0])[1]++; if(done.has(e.id)) by[e.year][0]++; });
+  const yrs = Object.keys(by).filter(y => by[y][0]).sort();
+  const h = secs / 3600;
+  return `<div class="sec-h" style="margin-top:4px"><h2>Your log</h2></div>
+    <div class="facts" style="margin-top:8px"><div><small>Listened</small><b>${h >= 10 ? Math.round(h) : h.toFixed(1)} hr</b></div><div><small>Nights finished</small><b>${done.size}</b></div><div><small>Guests heard</small><b>${heard.size}</b></div></div>
+    ${yrs.length ? `<div class="ylog">${yrs.map(y => `<button type="button" class="yl" data-do="year" data-year="${y}"><b>${y}</b><i><i style="width:${Math.max(2, by[y][0] / by[y][1] * 100).toFixed(1)}%"></i></i><small>${by[y][0]} of ${by[y][1]}</small></button>`).join('')}</div>` : ''}
+    <div class="sec-h" style="margin-top:26px"><h2>History</h2></div>`;
+}
 function buildLibrary(){
   const p = page({ title:'Library' }); let mode = 'next';
   p.live = () => {
@@ -604,10 +671,10 @@ function buildLibrary(){
     const l = lists[mode];
     p.sc.innerHTML = `<div class="big-t"><h1>Library</h1><button type="button" class="round" data-do="settings" aria-label="Settings">${IC.gear}</button></div>
       <div class="seg" role="tablist">${[['next','Up Next'],['dl','Downloads'],['star','Starred'],['hist','History']].map(([k, n]) => `<button type="button" role="tab" data-mode="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      ${mode === 'next' ? (l.length ? `<div class="listbar"><span>${plural(l.length, 'show')}, ${dur(l.reduce((a, e) => a + total(e), 0))}</span><button type="button" class="pill" data-do="clearQueue">Clear</button></div><ul class="rows" id="ql">${l.map(qRow).join('')}</ul>` : `<div class="empty"><b>Nothing lined up</b>On any show, tap ${'the Up Next button'} to add it here.</div>`)
+      ${mode === 'next' ? (l.length ? `<div class="listbar"><span>${plural(l.length, 'show')}, ${dur(l.reduce((a, e) => a + total(e), 0))}</span><button type="button" class="pill" data-do="clearQueue">Clear</button></div><ul class="rows" id="ql">${l.map(qRow).join('')}</ul>` : `<div class="empty">${emptyArt('night')}<b>Nothing lined up</b>On any show, tap ${'the Up Next button'} to add it here.</div>`)
         + `<div class="sec"><div class="group"><div class="gi"><span>Then carry on<small>Play the next night of the same programme</small></span><button type="button" class="sw" role="switch" aria-checked="${st.prefs.carryOn}" data-do="pref" data-k="carryOn" aria-label="Carry on to the next night"></button></div></div></div>`
-      : l.length ? `<p class="sub-t" style="margin-top:0">${mode === 'dl' ? `${plural(kept.size, 'show')} on this phone${usage ? ', ' + usage : ''}` : mode === 'hist' ? 'Most recent first' : 'Oldest first'}</p><ul class="rows"></ul>`
-      : `<div class="empty"><b>${{ dl:'No downloads', star:'Nothing starred', hist:'Nothing played yet' }[mode]}</b>${{ dl:'Downloaded shows play with no signal. Open a show and tap the download button.', star:'Star the nights you want to come back to.', hist:'Shows you play will appear here.' }[mode]}</div>`}`;
+      : l.length ? (mode === 'hist' ? logHTML() : '') + `<p class="sub-t" style="margin-top:0">${mode === 'dl' ? `${plural(kept.size, 'show')} on this phone${usage ? ', ' + usage : ''}` : mode === 'hist' ? 'Most recent first' : 'Oldest first'}</p><ul class="rows"></ul>`
+      : `<div class="empty">${emptyArt({ dl:'encounters', star:'sky', hist:'time' }[mode])}<b>${{ dl:'No downloads', star:'Nothing starred', hist:'Nothing played yet' }[mode]}</b>${{ dl:'Downloaded shows play with no signal. Open a show and tap the download button.', star:'Star the nights you want to come back to.', hist:'Shows you play will appear here.' }[mode]}</div>`}`;
     if(mode !== 'next' && l.length) fillRows($('.rows', p.sc), l);
     p.sc.scrollTop = y;
   };
@@ -716,7 +783,8 @@ async function load(e, go, at){
   T.e = e; T.offs = offsets(e); audio.dataset.id = e.id; tried.delete(e.id);
   const p = st.pos[e.id], g = at != null ? at : (p && !played(e.id) ? p.t : 0), i = partAt(g);
   st.queue = st.queue.filter(x => x !== e.id); st.last = e.id; st.history = [e.id].concat(st.history.filter(x => x !== e.id)).slice(0, 80); save();
-  drawPlayer(e); meta(e);
+  drawPlayer(e); meta(e); T.mo = null; T.moNow = '';
+  loadMoments().then(() => { const m = momentsFor(e); if(T.e === e && m) T.mo = Object.entries(m).flatMap(([k, ts]) => ts.map(t => [t, k])).sort((a, b) => a[0] - b[0]); });
   await loadPart(i, g - T.offs[i], go);
   syncPlay(); refresh();
 }
@@ -760,6 +828,7 @@ seekEl.addEventListener('change', () => { scrubbing = false; seekTo(seekEl.value
 audio.addEventListener('timeupdate', () => {
   if(!document.hidden) times();
   if(Date.now() - lastSave > 10000){ lastSave = Date.now(); persist(); }
+  if(Date.now() - (T.moAt || 0) > 4000){ T.moAt = Date.now(); lockMoment(); }
   if(sleepAt && Date.now() >= sleepAt){ sleepAt = 0; audio.pause(); syncTools(); toast('Sleep timer. Goodnight.'); }
   if(navigator.mediaSession && navigator.mediaSession.setPositionState && gLen() && Date.now() - lastPS > 5000){ lastPS = Date.now(); try{ navigator.mediaSession.setPositionState({ duration:gLen(), position:Math.min(gNow(), gLen()), playbackRate:audio.playbackRate || 1 }); }catch(x){} }
 });
@@ -798,8 +867,15 @@ function artPNG(e){
 async function meta(e){
   if(!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
   const m = { title:e.what ? `${e.who}: ${e.what}` : e.who, artist:`Art Bell, ${PROGS[e.prog].name}`, album:niceDate(e.date, true) };
-  navigator.mediaSession.metadata = new MediaMetadata(m);
-  const src = await artPNG(e); if(src && T.e === e) navigator.mediaSession.metadata = new MediaMetadata(Object.assign(m, { artwork:[{ src, sizes:'512x512', type:'image/png' }] }));
+  T.meta = m; navigator.mediaSession.metadata = new MediaMetadata(m);
+  const src = await artPNG(e); if(src && T.e === e){ m.artwork = [{ src, sizes:'512x512', type:'image/png' }]; navigator.mediaSession.metadata = new MediaMetadata(m); }
+}
+/* the Lock Screen's second line follows the conversation: "Now: Area 51" */
+function lockMoment(){
+  if(!T.mo || !T.meta || typeof MediaMetadata === 'undefined') return;
+  const now = gNow(); let k = ''; for(const [t, l] of T.mo){ if(t <= now + 5) k = l; else break; }
+  if(k === T.moNow) return; T.moNow = k;
+  try{ navigator.mediaSession.metadata = new MediaMetadata(Object.assign({}, T.meta, { artist:k ? `Now: ${k}` : T.meta.artist })); }catch(x){}
 }
 if('mediaSession' in navigator){
   const set = (a, f) => { try{ navigator.mediaSession.setActionHandler(a, f); }catch(x){} };
@@ -855,6 +931,7 @@ document.addEventListener('click', ev => {
     case 'prog': leave(); openProg(a.dataset.prog); break;
     case 'year': openYear(a.dataset.year); break;
     case 'guest': openGuest(a.dataset.guest); break;
+    case 'tune': { const L = liveNow(); if(L){ load(L.e, true, L.t); if(L.on) toast(`Tuning in, ${dur(L.t) || 'just'} into the night`); } } break;
     case 'list': if(a.dataset.list === 'tonight') openTonight(); break;
     case 'find': { showTab('search'); const s = stacks.search; while(s.length > 1) s.pop().el.remove(); s[0].el.hidden = false; s[0].el.classList.remove('under'); s[0].find(a.dataset.q); s[0].sc.scrollTop = 0; } break;
     case 'clearSearches': st.searches = []; save(); stacks.search[0].find(''); break;
@@ -901,6 +978,7 @@ document.addEventListener('visibilitychange', () => { if(document.hidden){ persi
   if(!cat){ roots.listen.sc.innerHTML = `<div class="big-t"><h1>Listen</h1></div><div class="empty"><b>The show list didn’t load</b>Check the signal, then try again.<br><button type="button" class="chip" onclick="location.reload()">Try again</button></div>`; return; }
   prepare(cat); renderListen(roots.listen); roots.browse.render(); roots.search.live(); roots.library.live(); refresh();
   const last = st.last && get(st.last); if(last) load(last, false);
+  loadGuests().then(() => { roots.browse.render(); refresh(); });
   setTimeout(loadIndex, 2500);
 })();
 if('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

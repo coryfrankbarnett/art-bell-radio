@@ -323,3 +323,27 @@ html[data-theme="light"] #sheet{ background:#fff; }
   .grid{ grid-template-columns:repeat(3,1fr); } .years{ grid-template-columns:repeat(6,1fr); }
   .show-art .post{ aspect-ratio:2/1; }
 }
+
+/* Tune in: the night as if it were on air now */
+.tune{ display:flex; align-items:center; gap:14px; width:calc(100% - 2 * var(--m)); margin:4px var(--m) 18px; padding:10px 12px 10px 10px; border-radius:var(--r); background:var(--card); text-align:left; }
+.tune .post{ width:64px; height:64px; flex:none; border-radius:var(--rs); }
+.tune .tx{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.tune small{ font-size:.74rem; font-weight:700; color:var(--fg2); display:flex; align-items:center; gap:7px; }
+.tune small .lamp{ position:static; display:inline-block; margin:0; }
+.tune b{ font-family:var(--f); font-size:1.08rem; font-weight:800; letter-spacing:-.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tune .tx > span{ font-size:.8rem; color:var(--fg2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.tune .go{ width:40px; height:40px; flex:none; border-radius:50%; background:var(--fg); color:var(--bg); display:grid; place-items:center; }
+.tune .go svg{ width:17px; height:17px; margin-left:2px; }
+/* guest pages and rows */
+.guest-head{ padding-top:6px; }
+.chip .n{ color:var(--fg2); font-weight:600; }
+/* your log */
+.ylog{ margin:12px var(--m) 0; border-radius:var(--r); background:var(--card); padding:6px 0; }
+.yl{ display:grid; grid-template-columns:3.2rem 1fr 5.6rem; align-items:center; gap:12px; width:100%; padding:9px 16px; text-align:left; }
+.yl b{ font-family:var(--f); font-size:.98rem; font-weight:800; }
+.yl > i{ height:6px; border-radius:3px; background:var(--sep); overflow:hidden; }
+.yl > i > i{ display:block; height:100%; border-radius:3px; background:var(--fg); }
+.yl small{ font-size:.76rem; color:var(--fg2); text-align:right; }
+/* a small print over empty screens */
+.empty-art{ display:block; width:92px; height:92px; margin:0 auto 18px; border-radius:16px; overflow:hidden; position:relative; }
+.empty-art svg{ width:100%; height:100%; }
