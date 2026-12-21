@@ -221,7 +221,7 @@ const IC = {
 /* ================= Your listening ================= */
 const KEY = 'ovn2';
 const st = Object.assign({ pos:{}, queue:[], stars:{}, history:[], searches:[], marks:[], last:null, hint:true }, (() => { try{ return JSON.parse(localStorage.getItem(KEY) || '{}'); }catch(e){ return {}; } })());
-st.prefs = Object.assign({ theme:'dark', back:15, fwd:30, speed:1, carryOn:true, rewind:true, autoDl:true }, st.prefs || {});
+st.prefs = Object.assign({ theme:'dark', back:15, fwd:30, speed:1, carryOn:true, rewind:true, autoDl:true, voice:'off' }, st.prefs || {});
 let saveT;
 const flush = () => { clearTimeout(saveT); try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} };
 const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 150); };
@@ -881,6 +881,7 @@ function openSettings(){
     <div class="gh">Appearance</div><div class="group"><div class="gi"><span>Theme</span>${seg('theme', [['dark','Dark'],['light','Light'],['auto','Auto']])}</div></div>
     <div class="gh">Skip buttons</div><div class="group"><div class="gi"><span>Back</span>${seg('back', [[10,'10s'],[15,'15s'],[30,'30s']])}</div><div class="gi"><span>Forward</span>${seg('fwd', [[15,'15s'],[30,'30s'],[60,'60s']])}</div></div>
     <div class="gh">Playing</div><div class="group">
+      <button type="button" class="gi" data-do="voice"><span>Voices<small>${esc(VOICE[s.voice] ? VOICE[s.voice].note : '')}</small></span><span class="v">${esc((VOICE[s.voice] || VOICE.off).label)} ›</span></button>
       <div class="gi"><span>Carry on to the next night</span><button type="button" class="sw" role="switch" aria-checked="${s.carryOn}" data-do="pref" data-k="carryOn" aria-label="Carry on to the next night"></button></div>
       <div class="gi"><span>Go back 10 seconds after a long pause</span><button type="button" class="sw" role="switch" aria-checked="${s.rewind}" data-do="pref" data-k="rewind" aria-label="Go back 10 seconds after a long pause"></button></div></div>
     <div class="gh">Downloads</div><div class="group"><div class="gi"><span>Download Up Next by itself<small>The next three shows in Up Next, while the app is open</small></span><button type="button" class="sw" role="switch" aria-checked="${s.autoDl}" data-do="pref" data-k="autoDl" aria-label="Download Up Next by itself"></button></div><div class="gi"><span>On this phone</span><span class="v">${kept.size ? plural(kept.size, 'show') + (usage ? ', ' + usage : '') : 'None'}</span></div>${kept.size ? `<button type="button" class="gi red" data-do="dropAll">Remove all downloads</button>` : ''}</div>
@@ -946,6 +947,48 @@ async function partSrc(e, i){
   if(kept.has(e.id)){ try{ const b = await db.get(e.id + '#' + i); if(b){ if(T.blob) URL.revokeObjectURL(T.blob); T.blob = URL.createObjectURL(b); return T.blob; } }catch(x){} }
   return streamUrl(e.parts[i].item, e.parts[i].file);
 }
+/* ================= Clearer voices =================
+   Old off-air tapes carry hiss, mains hum and callers far quieter than Art. This runs the sound through a few filters
+   on the phone: cut the rumble, dip the boom, lift the range voices live in, cut the hiss, then even out loud and
+   quiet speakers and bring the level back up. Nothing is changed in the recording itself. */
+const VOICE = {
+  off:{ label:'As recorded', note:'No change', hp:20, mud:0, pres:0, lp:20000, th:0, ratio:1, gain:1 },
+  clear:{ label:'Clearer', note:'Less hiss and hum, voices lifted and evened out', hp:90, mud:-3, pres:5, lp:7500, th:-26, ratio:3.5, gain:1.6 },
+  boost:{ label:'Boost', note:'Stronger, for faint callers and the oldest tapes', hp:130, mud:-5, pres:8, lp:6000, th:-36, ratio:8, gain:2.6 }
+};
+let AC = null, chain = null;
+function voiceGraph(){
+  if(chain) return chain;
+  const Ctx = window.AudioContext || window.webkitAudioContext; if(!Ctx) return null;
+  try{
+    AC = new Ctx(); const src = AC.createMediaElementSource(audio);
+    const f = (type, freq, q) => { const n = AC.createBiquadFilter(); n.type = type; n.frequency.value = freq; if(q) n.Q.value = q; return n; };
+    const hp = f('highpass', 20, .7), mud = f('peaking', 250, 1), pres = f('peaking', 2800, .9), lp = f('lowpass', 20000, .7);
+    const comp = AC.createDynamicsCompressor(), out = AC.createGain();
+    comp.knee.value = 10; comp.attack.value = .004; comp.release.value = .3;
+    src.connect(hp); hp.connect(mud); mud.connect(pres); pres.connect(lp); lp.connect(comp); comp.connect(out); out.connect(AC.destination);
+    chain = { hp, mud, pres, lp, comp, out };
+  }catch(x){ chain = null; }
+  return chain;
+}
+async function applyVoice(){
+  const m = VOICE[st.prefs.voice] ? st.prefs.voice : 'off', v = VOICE[m];
+  if(m === 'off' && !chain) return;
+  // the filters can only hear audio fetched with permission to read it, so reload the current spot that way once
+  if(audio.crossOrigin !== 'anonymous'){
+    audio.crossOrigin = 'anonymous';
+    if(T.e && audio.src){ const t = gNow(), go = !audio.paused; await loadPart(partAt(t), t - T.offs[partAt(t)], go); }
+  }
+  const c = voiceGraph(); if(!c) return;
+  const t = AC.currentTime, set = (p, x) => p.setTargetAtTime(x, t, .04);
+  set(c.hp.frequency, v.hp); set(c.mud.gain, v.mud); set(c.pres.gain, v.pres); set(c.lp.frequency, v.lp); set(c.out.gain, v.gain);
+  c.comp.threshold.value = v.th; c.comp.ratio.value = v.ratio;
+  if(AC.state !== 'running') AC.resume().catch(() => {});
+}
+const wakeAC = () => { if(AC && AC.state !== 'running') AC.resume().catch(() => {}); };
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') wakeAC(); });
+if(st.prefs.voice !== 'off') audio.crossOrigin = 'anonymous';
+
 async function loadPart(i, at, go){
   const e = T.e; T.pi = i;
   audio.src = await partSrc(e, i);
@@ -1011,7 +1054,7 @@ audio.addEventListener('timeupdate', () => {
   if(sleepAt && Date.now() >= sleepAt){ sleepAt = 0; audio.pause(); syncTools(); toast('Sleep timer. Goodnight.'); }
   if(navigator.mediaSession && navigator.mediaSession.setPositionState && gLen() && Date.now() - lastPS > 5000){ lastPS = Date.now(); try{ navigator.mediaSession.setPositionState({ duration:gLen(), position:Math.min(gNow(), gLen()), playbackRate:audio.playbackRate || 1 }); }catch(x){} }
 });
-audio.addEventListener('play', () => { if(st.prefs.rewind && pausedAt && Date.now() - pausedAt > 300000 && audio.currentTime > 15) audio.currentTime -= 10; pausedAt = 0; syncPlay(); refresh(); });
+audio.addEventListener('play', () => { if(st.prefs.voice !== 'off' && !chain) applyVoice(); wakeAC(); if(st.prefs.rewind && pausedAt && Date.now() - pausedAt > 300000 && audio.currentTime > 15) audio.currentTime -= 10; pausedAt = 0; syncPlay(); refresh(); });
 audio.addEventListener('pause', () => { pausedAt = Date.now(); persist(); syncPlay(); refresh(); });
 audio.addEventListener('waiting', () => setBusy(true));
 ['playing','pause','error','canplay','ended'].forEach(x => audio.addEventListener(x, () => setBusy(false)));
@@ -1066,6 +1109,7 @@ function syncTools(){
   $('#tSpeed b').textContent = (st.prefs.speed === 1 ? '1' : st.prefs.speed) + '×'; $('#tSpeed').classList.toggle('on', st.prefs.speed !== 1);
   const s = $('#tSleep'); s.classList.toggle('on', !!(sleepAt || sleepEnd)); s.querySelector('small').textContent = sleepEnd ? 'End of show' : sleepAt ? Math.max(1, Math.round((sleepAt - Date.now()) / 60000)) + ' min' : 'Sleep';
   $('#nBack').textContent = st.prefs.back; $('#nFwd').textContent = st.prefs.fwd;
+  const vt = $('#tVoice'); if(vt){ vt.classList.toggle('on', st.prefs.voice !== 'off'); vt.querySelector('small').textContent = st.prefs.voice === 'boost' ? 'Boost' : st.prefs.voice === 'clear' ? 'Clearer' : 'Voices'; }
   $('[data-do="skipBack"]').setAttribute('aria-label', `Back ${st.prefs.back} seconds`); $('[data-do="skipFwd"]').setAttribute('aria-label', `Forward ${st.prefs.fwd} seconds`);
   $('#miniFwd').innerHTML = IC.fwd.replace('</svg>', `<text x="14" y="18" text-anchor="middle" font-size="8" font-weight="800" fill="currentColor" stroke="none" font-family="-apple-system, Helvetica, Arial">${st.prefs.fwd}</text></svg>`);
 }
@@ -1104,6 +1148,7 @@ document.addEventListener('click', ev => {
     case 'start': openStart(); break;
     case 'recap': openRecap(a.dataset.y); break;
     case 'mark': markNow(); break;
+    case 'voice': menu('Voices', Object.entries(VOICE).map(([k, v]) => ({ label:`${v.label}: ${v.note}`, on:st.prefs.voice === k, run:() => { st.prefs.voice = k; save(); applyVoice(); syncTools(); const t = topPage(); if(t && t.live) t.live(); if(k !== 'off') toast(`${v.label} voices on`); } }))); break;
     case 'share': if(e) shareLink(e, 0); break;
     case 'shareMark': { ev.stopPropagation(); const m = st.marks[+a.dataset.i], x = m && get(m.id); if(x) shareLink(x, m.t); } break;
     case 'unmark': ev.stopPropagation(); st.marks.splice(+a.dataset.i, 1); save(); refresh(); toast('Moment deleted'); break;

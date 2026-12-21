@@ -285,7 +285,7 @@ body.on-air .lamp{ display:inline-block; }
 .pl-pp svg{ width:36px; height:36px; fill:currentColor; stroke:none; }
 .pl-pp.busy svg{ animation:pulse 1.1s ease-in-out infinite; }
 @keyframes pulse{ 50%{ opacity:.35; } }
-.pl-tools{ flex:none; display:grid; grid-template-columns:repeat(5,1fr); }
+.pl-tools{ flex:none; display:grid; grid-template-columns:repeat(6,1fr); margin:0 -6px; }
 .pl-tools button{ height:56px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; border-radius:14px; opacity:.8; }
 .pl-tools button.on{ opacity:1; background:rgba(255,255,255,.16); }
 .pl-tools svg{ width:23px; height:23px; }

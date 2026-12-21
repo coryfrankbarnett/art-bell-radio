@@ -19,7 +19,7 @@
 <link rel="icon" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=265">
+<link rel="stylesheet" href="app.css?v=266">
 <script>
   try{ var t = ((JSON.parse(localStorage.getItem('ovn2') || '{}').prefs) || {}).theme || 'dark';
     if(t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -72,6 +72,7 @@
     <button type="button" data-do="speed" id="tSpeed"><b>1×</b><small>Speed</small></button>
     <button type="button" data-do="sleep" id="tSleep"><svg viewBox="0 0 24 24"><path d="M19.5 15.25A8.25 8.25 0 0 1 8.75 4.5a8.25 8.25 0 1 0 10.75 10.75z"/></svg><small>Sleep</small></button>
     <button type="button" data-do="mark"><svg viewBox="0 0 24 24"><path d="M7.25 4h9.5a1 1 0 0 1 1 1v15l-5.75-4-5.75 4V5a1 1 0 0 1 1-1z"/></svg><small>Save</small></button>
+    <button type="button" data-do="voice" id="tVoice"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7.5v9M20 10.5v3"/></svg><small>Voices</small></button>
     <button type="button" data-do="airplay"><svg viewBox="0 0 24 24"><path d="M6.75 16.75H5a1.5 1.5 0 0 1-1.5-1.5V6A1.5 1.5 0 0 1 5 4.5h14A1.5 1.5 0 0 1 20.5 6v9.25a1.5 1.5 0 0 1-1.5 1.5h-1.75"/><path d="M7.5 20.25h9L12 15z" class="f"/></svg><small>AirPlay</small></button>
     <button type="button" data-do="openQueue"><svg viewBox="0 0 24 24"><path d="M3.75 4.25h12.5M3.75 10h12.5M3.75 15.75h7"/><path d="M15.5 12.75v8l6-4z" class="f"/></svg><small>Up Next</small></button>
   </div>
@@ -81,6 +82,6 @@
 <section id="sheet" role="dialog" aria-modal="true" aria-hidden="true"><div class="sh-grab"></div><div class="sh-body"></div></section>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=265" defer></script>
+<script src="app.js?v=266" defer></script>
 </body>
 </html>
