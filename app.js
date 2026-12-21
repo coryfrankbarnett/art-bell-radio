@@ -200,13 +200,15 @@ const IC = {
   grid:'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>',
   trash:'<svg viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l.8 13a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5l.8-13"/></svg>',
   mag:'<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
+  mark:'<svg viewBox="0 0 24 24" class="i"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.2-6 4.2v-16a1 1 0 0 1 1-1z"/></svg>',
+  car:'<svg viewBox="0 0 24 24" class="i"><path d="M4.5 17v-4.5l1.9-4.8A2 2 0 0 1 8.3 6.5h7.4a2 2 0 0 1 1.9 1.2l1.9 4.8V17M4.5 17h15M4.5 17v2.5M19.5 17v2.5M4.5 12.5h15"/><circle cx="8" cy="14.75" r="1" class="f"/><circle cx="16" cy="14.75" r="1" class="f"/></svg>',
   share:'<svg viewBox="0 0 24 24" class="i"><path d="M12 3.5v11M8 7.5l4-4 4 4M6 11.5v7.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5v-7.5"/></svg>'
 };
 
 /* ================= Your listening ================= */
 const KEY = 'ovn2';
-const st = Object.assign({ pos:{}, queue:[], stars:{}, history:[], searches:[], last:null, hint:true }, (() => { try{ return JSON.parse(localStorage.getItem(KEY) || '{}'); }catch(e){ return {}; } })());
-st.prefs = Object.assign({ theme:'dark', back:15, fwd:30, speed:1, carryOn:true, rewind:true }, st.prefs || {});
+const st = Object.assign({ pos:{}, queue:[], stars:{}, history:[], searches:[], marks:[], last:null, hint:true }, (() => { try{ return JSON.parse(localStorage.getItem(KEY) || '{}'); }catch(e){ return {}; } })());
+st.prefs = Object.assign({ theme:'dark', back:15, fwd:30, speed:1, carryOn:true, rewind:true, autoDl:true }, st.prefs || {});
 let saveT;
 const flush = () => { clearTimeout(saveT); try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} };
 const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 150); };
@@ -502,9 +504,11 @@ function renderListen(p){
   const now = new Date();
   p.sc.innerHTML = `<div class="big-t"><h1>Listen</h1><button type="button" class="round" data-do="settings" aria-label="Settings">${IC.gear}</button></div>
     ${tuneHTML()}
+    ${now.getMonth() === 11 && yearStats(now.getFullYear()).secs > 600 ? `<button type="button" class="tune recap-card" data-do="recap" data-y="${now.getFullYear()}">${emptyArt('night')}<span class="tx"><small>Your year</small><b>${now.getFullYear()} with Art</b><span>Hours, nights and your most-heard guest</span></span><span class="v">›</span></button>` : ''}
     ${ios && !home && st.hint ? `<div class="hint"><div><b>Add it to your Home Screen</b>Tap ${IC.share} Share in Safari, then Add to Home Screen. It opens full screen and plays with the phone locked.</div><button type="button" class="x" data-do="hideHint" aria-label="Hide">${IC.x}</button></div>` : ''}
     <div class="heroes" id="heroes">${heroes.map(c => `<button type="button" class="hero" data-do="col" data-col="${c.k}" style="--ink:${inkOn(posterBg(c.k, colSeed(c.k)))}">${colPoster(c.k, 'hero')}<span class="tx"><small>Collection</small><b>${esc(c.name)}</b><span>${esc(c.blurb)}</span></span><span class="foot"><span>${plural(BYCOL[c.k].length, 'night')}</span><span class="go" aria-hidden="true">${IC.play}</span></span></button>`).join('')}</div>
     <div class="dots" aria-hidden="true">${heroes.map((c, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>
+    ${startShelf()}
     ${cont.length ? `<div class="sec"><div class="sec-h"><h2>Pick up where you left off</h2></div><div class="shelf">${cont.map(e => cardHTML(e)).join('')}</div></div>` : ''}
     ${q.length ? `<div class="sec"><div class="sec-h"><h2>Up Next</h2><button type="button" data-do="tab" data-tab="library">See all</button></div><div class="shelf">${q.slice(0, 10).map(e => cardHTML(e)).join('')}</div></div>` : ''}
     ${tn.list.length ? `<div class="sec"><div class="sec-h"><h2>${tn.exact ? 'On this night' : 'Nearest night'}</h2><button type="button" data-do="list" data-list="tonight">See all</button></div><p class="sec-p">${tn.exact ? `${now.getDate()} ${MONTHS[now.getMonth()]}, in ${plural(tn.list.length, 'year')} of Art on air` : `Nothing from ${now.getDate()} ${MONTHS[now.getMonth()]}, so here’s ${niceDate(tn.list[0].date, true).replace(/ \d{4}$/, '')}`}</p><div class="shelf">${tn.list.map(e => cardHTML(e)).join('')}</div></div>` : ''}
@@ -576,7 +580,8 @@ function openGuest(g){
 function openTonight(){ const tn = tonight(); listPage({ title:'On this night', list:tn.list, head:{ html:`<div class="big-t"><h1>On this night</h1></div><p class="sub-t">${esc(niceDate(tn.list[0].date, true).replace(/ \d{4}$/, ''))}, across the years</p>` } }); }
 
 /* ================= One show ================= */
-function openShow(e, found){
+function openShow(e, found, at){
+  let fq = '', fres = '';
   const p = page({ title:e.who, back:backLabel(), over:true });
   p.el.style.setProperty('--navink', inkOn(posterBg(e.look, e.seed)));
   p.live = p.redraw = () => draw();
@@ -589,16 +594,21 @@ function openShow(e, found){
     const bg = posterBg(e.look, e.seed);
     p.sc.innerHTML = `<div class="show-top" style="--c:${bg}">${epPoster(e)}</div>
       <div class="show-head"><small>${esc(PROGS[e.prog].name)}, ${esc(niceDate(e.date))}</small><h1>${esc(e.who)}</h1>${e.what ? `<p class="what">${esc(e.what)}</p>` : ''}<p class="desc">${esc(describe(e))}</p></div>
+      ${startOf(e) ? `<div class="found famous"><div><b>${esc(startOf(e).t)}</b><small>${esc(startOf(e).b)}</small></div></div>` : ''}
+      ${at ? `<div class="found"><div><b>Shared from ${clock(at)}</b><small>Someone sent you this moment</small></div><button type="button" data-do="jump" data-id="${esc(e.id)}" data-t="${at + 10}">Play from there</button></div>` : ''}
       <div class="acts">
         <button type="button" class="play-btn" data-do="play" data-id="${esc(e.id)}">${live ? IC.pause : IC.play}${esc(label)}</button>
         <button type="button" class="act${st.queue.includes(e.id) ? ' on' : ''}" data-do="queueMenu" data-id="${esc(e.id)}" aria-label="Up Next">${IC.queue}</button>
         <button type="button" class="act${kept.has(e.id) ? ' on' : ''}" data-do="dl" data-id="${esc(e.id)}" aria-label="${kept.has(e.id) ? 'Downloaded' : 'Download'}">${fetching.has(e.id) ? `<span class="pc">${Math.round(fetching.get(e.id) * 100)}%</span>` : kept.has(e.id) ? IC.done : IC.dl}</button>
         <button type="button" class="act${st.stars[e.id] ? ' on' : ''}" data-do="star" data-id="${esc(e.id)}" aria-label="${st.stars[e.id] ? 'Starred' : 'Star'}">${st.stars[e.id] ? IC.starOn : IC.star}</button>
+        <button type="button" class="act" data-do="share" data-id="${esc(e.id)}" aria-label="Share">${IC.share}</button>
       </div>
       <div class="facts"><div><small>Aired</small><b>${esc(niceDate(e.date))}</b></div><div><small>Length</small><b>${esc(dur(total(e)) || 'Unknown')}</b></div><div><small>${e.no ? 'Show' : 'Year'}</small><b>${e.no ? 'No. ' + e.no.toLocaleString('en-GB') : esc(e.year || '?')}</b></div></div>
       ${found && found.said ? `<div class="found"><div><b>“${esc(found.q)}” comes up ${plural(found.c, 'time')}</b><small>${found.timed ? 'First around ' + clock(found.m * 60) : 'In a different recording of this night, so no time to jump to'}</small></div>${found.timed ? `<button type="button" data-do="jump" data-id="${esc(e.id)}" data-t="${found.m * 60}">Jump there</button>` : ''}</div>` : ''}
       ${e.guests.length ? `<div class="sec"><div class="sec-h"><h2>${e.guests.length > 1 ? 'Guests' : 'Guest'}</h2></div><div class="group">${e.guests.map(guestRow).join('')}</div></div>` : ''}
       ${subj.length ? `<div class="sec"><div class="sec-h"><h2>Comes up</h2></div><div class="chips wrap">${subj.map(s => `<button type="button" class="chip" data-do="find" data-q="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : ''}
+      ${st.marks.some(m => m.id === e.id) ? `<div class="sec"><div class="sec-h"><h2>Your moments</h2></div><div class="moments">${st.marks.filter(m => m.id === e.id).sort((a, b) => a.t - b.t).map(m => `<button type="button" class="mo" data-do="jump" data-id="${esc(e.id)}" data-t="${m.t + 10}"><span>${clock(m.t)}</span>${esc(m.note || 'Saved moment')}</button>`).join('')}</div></div>` : ''}
+      <div class="sec"><div class="sec-h"><h2>Find in this show</h2></div><form class="fis sbar" role="search">${IC.mag}<input type="search" enterkeyhint="search" autocomplete="off" value="${esc(fq)}" placeholder="A word or name, like Roswell" aria-label="Find a word in this show"></form><div class="fis-r">${fres}</div></div>
       <div class="sec mo-box" hidden><div class="sec-h"><h2>Jump to</h2></div><div class="moments"></div></div>
       <div class="sec"><div class="group"><button type="button" class="gi" data-do="played" data-id="${esc(e.id)}"><span>${played(e.id) ? 'Mark as not played' : 'Mark as played'}</span>${IC.check}</button><button type="button" class="gi" data-do="prog" data-prog="${e.prog}"><span>More ${esc(PROGS[e.prog].name)}</span><span class="v">›</span></button>${e.year ? `<button type="button" class="gi" data-do="year" data-year="${e.year}"><span>More from ${e.year}</span><span class="v">›</span></button>` : ''}</div></div>
       ${e.cols.length ? `<div class="sec"><div class="sec-h"><h2>In collections</h2></div><div class="chips wrap">${e.cols.map(k => `<button type="button" class="chip" data-do="col" data-col="${k}"><i style="background:${posterBg(k, colSeed(k))}"></i>${esc(COL[k].name)}</button>`).join('')}</div></div>` : ''}
@@ -609,7 +619,157 @@ function openShow(e, found){
     loadMoments().then(() => { const m = momentsFor(e); if(!m || !p.el.isConnected) return; const box = $('.mo-box', p.sc); box.hidden = false;
       $('.moments', box).innerHTML = Object.entries(m).flatMap(([k, ts]) => ts.slice(0, 2).map(t => [t, k])).sort((a, b) => a[0] - b[0]).slice(0, 14).map(([t, k]) => `<button type="button" class="mo" data-do="jump" data-id="${esc(e.id)}" data-t="${t}"><span>${clock(t)}</span>${esc(k)}</button>`).join(''); });
   };
+  p.sc.addEventListener('submit', async ev => { const f = ev.target.closest('.fis'); if(!f) return; ev.preventDefault();
+    const inp = $('input', f); inp.blur(); fq = inp.value; $('.fis-r', p.sc).innerHTML = '<p class="sub-t fis-p">Looking…</p>'; fres = await findIn(e, fq); const r = $('.fis-r', p.sc); if(r) r.innerHTML = fres; });
   draw(); push(p);
+}
+
+/* ================= Start here: the nights people still talk about ================= */
+// Each date was checked against this archive and against published accounts of the night.
+const START = [
+  ['1997-09-11', 'cc', 'The Area 51 caller', 'Open lines with a phone line kept for Area 51 workers. A frantic caller, then the satellite feed drops.'],
+  ['1997-02-24', 'cc', 'Mel’s Hole', 'Mel Waters calls back about the bottomless pit on his land in Washington.'],
+  ['1996-11-14', 'cc', 'The Hale-Bopp companion', 'Courtney Brown on the object said to be trailing the comet.'],
+  ['1996-10-18', 'cc', 'Father Malachi Martin', 'The exorcist on possession. The first of his many nights in this archive.'],
+  ['1995-04-18', 'cc', 'Mad Man Marcum', 'A man who says he is building a time machine.'],
+  ['1992-12-12', 'cc', 'John Lear and Bob Lazar', 'Area 51 and the S-4 story, back in 1992.'],
+  ['1997-09-26', 'cc', 'Bob Lazar on flying saucers', 'Lazar and Gene Huff on the craft he says he worked on.'],
+  ['1997-10-30', 'gg', 'Ghost to Ghost 1997', 'Halloween, with the lines open for listeners’ own ghost stories.'],
+  ['1998-07-29', 'cc', 'The Time Traveler line', 'Open lines, with one line kept for time travellers.'],
+  ['2000-04-26', 'cc', 'Art’s first farewell', 'Michio Kaku on the first of Art’s farewell nights in April 2000.'],
+  ['2002-12-31', 'cc', 'Art’s farewell show', 'His last night as weeknight host, with predictions for the year ahead.']
+];
+const startList = () => START.map(([d, p, t, b]) => { const e = (BYDATE.get(d) || []).find(x => x.prog === p); return e && { e, t, b }; }).filter(Boolean);
+const startOf = e => startList().find(x => x.e === e);
+function startShelf(){
+  const S = startList(); if(!S.length) return '';
+  return `<div class="sec"><div class="sec-h"><h2>Start here</h2><button type="button" data-do="start">See all</button></div><p class="sec-p">The nights people still talk about</p><div class="shelf">${S.map(x => `<button type="button" class="card" data-do="show" data-id="${esc(x.e.id)}"><span class="pg">${epPoster(x.e)}</span><b>${esc(x.t)}</b><small>${esc(niceDate(x.e.date))}</small></button>`).join('')}</div></div>`;
+}
+function openStart(){
+  const p = page({ title:'Start here', back:backLabel() });
+  p.live = p.redraw = () => { const y = p.sc.scrollTop; p.sc.innerHTML = `<div class="big-t"><h1>Start here</h1></div><p class="sec-p" style="margin-top:0">The nights people still talk about, oldest first. A good way in if you’re new to Art, and a good way back if you’re not.</p>
+    <ul class="rows start-rows">${chrono(startList().map(x => x.e)).map(e => { const x = startOf(e); return `<li class="row${played(e.id) ? ' done' : ''}" data-do="show" data-id="${esc(e.id)}">${epPoster(e)}<div class="rt"><div class="r1">${esc(x.t)}</div><div class="r2 wrap">${esc(x.b)}</div><div class="r3">${metaHTML(e)}</div></div></li>`; }).join('')}</ul>`; p.sc.scrollTop = y; };
+  p.live(); push(p);
+}
+
+/* ================= Find in this show ================= */
+// The transcript index keeps where each word is first said in a night and how often, so that's what it can show.
+async function findIn(e, q){
+  q = q.trim(); if(!q) return '';
+  await Promise.all([loadIndex(), loadMoments()]);
+  const ql = q.toLowerCase(), out = [];
+  const n = IDX ? IDX.eps.indexOf(e) : -1;
+  if(n >= 0){
+    const night = IDX.nights[n], timed = !!(night.len && total(e) && Math.abs(night.len - total(e)) / night.len < .04);
+    const { words } = terms(q);
+    for(const w of words){
+      const show = words.length === 1 ? q : w;
+      if(IDX.common.has(w)){ out.push(`<p class="sub-t fis-p">“${esc(show)}” is said so often it isn’t indexed.</p>`); continue; }
+      let h = null; for(const k of [w].concat(ALIAS[w] || [])){ const x = (await spoken(k)).get(n); if(x) h = h ? { m:Math.min(h.m, x.m), c:h.c + x.c } : Object.assign({}, x); }
+      out.push(h ? `<div class="found"><div><b>“${esc(show)}” comes up ${plural(h.c, 'time')}</b><small>${timed ? 'First around ' + clock(h.m * 60) : 'Timed in a different recording of this night'}</small></div>${timed ? `<button type="button" data-do="jump" data-id="${esc(e.id)}" data-t="${h.m * 60}">Jump there</button>` : ''}</div>`
+        : `<p class="sub-t fis-p">“${esc(show)}” isn’t in this night’s transcript.</p>`);
+    }
+  } else out.push(`<p class="sub-t fis-p">There’s no transcript for this night, so only the topics below can be searched.</p>`);
+  const m = momentsFor(e), mo = m ? Object.entries(m).filter(([k]) => k.toLowerCase().includes(ql)).flatMap(([k, ts]) => ts.map(t => [t, k])).sort((a, b) => a[0] - b[0]) : [];
+  if(mo.length) out.push(`<div class="moments" style="margin-top:12px">${mo.slice(0, 12).map(([t, k]) => `<button type="button" class="mo" data-do="jump" data-id="${esc(e.id)}" data-t="${t}"><span>${clock(t)}</span>${esc(k)}</button>`).join('')}</div>`);
+  return out.join('');
+}
+
+/* ================= Saved moments and sharing ================= */
+function sheetHTML(html, onClick){
+  $('.sh-body', sheet).innerHTML = html;
+  scrim.hidden = false; sheet.setAttribute('aria-hidden', 'false'); requestAnimationFrame(() => { scrim.classList.add('on'); sheet.classList.add('on'); });
+  sheet.onclick = onClick;
+}
+function markNow(){
+  if(!T.e) return; const e = T.e, t = Math.floor(gNow());
+  sheetHTML(`<div class="sh-t">Save this moment</div><p class="sh-p">${esc(e.who)}, at ${clock(t)}</p>
+    <textarea class="mk-note" rows="3" maxlength="200" placeholder="What’s happening? This is optional." aria-label="Note"></textarea>
+    <div class="sh-row"><button type="button" class="pill ghost" data-mk="share">${IC.share}Share</button><button type="button" class="pill" data-mk="save">Save moment</button></div>`, ev => {
+    const b = ev.target.closest('[data-mk]'); if(!b) return;
+    const note = $('.mk-note', sheet).value.trim();
+    if(b.dataset.mk === 'share'){ shareLink(e, t); return; }
+    st.marks.unshift({ id:e.id, t, note, at:Date.now() }); save(); closeSheet(); refresh(); toast('Saved. It’s in Library, under Starred.');
+  });
+}
+async function shareLink(e, t){
+  const url = `${location.origin}${location.pathname}#s=${encodeURIComponent(e.id)}${t ? '&t=' + Math.floor(t) : ''}`;
+  const title = e.what ? `${e.who}: ${e.what}` : e.who, text = `Art Bell, ${PROGS[e.prog].name}, ${niceDate(e.date)}${t ? `, from ${clock(t)}` : ''}`;
+  try{ if(navigator.share){ await navigator.share({ title, text, url }); return; } }catch(x){ if(x && x.name === 'AbortError') return; }
+  try{ await navigator.clipboard.writeText(url); toast('Link copied'); }catch(x){ toast(url, 6000); }
+}
+function marksHTML(){
+  const l = st.marks.map((m, i) => [m, i, get(m.id)]).filter(x => x[2]); if(!l.length) return '';
+  return `<div class="sec-h" style="margin-top:4px"><h2>Saved moments</h2></div><ul class="rows">${l.map(([m, i, e]) => `<li class="row mkrow" data-do="jump" data-id="${esc(e.id)}" data-t="${m.t}">${epPoster(e)}<div class="rt"><div class="r1">${esc(m.note || e.who)}</div><div class="r2">${esc(m.note ? e.who : (e.what || PROGS[e.prog].name))}</div><div class="r3"><span>${clock(m.t)}</span><span>${esc(niceDate(e.date))}</span></div></div><span class="qbs"><button type="button" class="qb" data-do="shareMark" data-i="${i}" aria-label="Share this moment">${IC.share}</button><button type="button" class="qb" data-do="unmark" data-i="${i}" aria-label="Delete this moment">${IC.x}</button></span></li>`).join('')}</ul>`;
+}
+function openFromLink(){
+  const h = new URLSearchParams(location.hash.slice(1)), id = h.get('s'); if(!id) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const e = get(id); if(!e){ toast('That show isn’t in the list any more'); return; }
+  showTab('listen'); openShow(e, null, Math.max(0, +h.get('t') || 0));
+}
+addEventListener('hashchange', () => { if(EPS.length) openFromLink(); });
+
+/* ================= Up Next downloads itself ================= */
+let autoBusy = false;
+async function autoFetch(){
+  if(autoBusy || !st.prefs.autoDl || !navigator.onLine || !EPS.length) return; autoBusy = true;
+  try{ for(const id of st.queue.slice(0, 3)){ const e = get(id); if(e && !kept.has(id) && !fetching.has(id)) await download(e, true); } }finally{ autoBusy = false; }
+}
+setInterval(autoFetch, 60000);
+
+/* ================= Car screen: big buttons, screen kept on ================= */
+let wake = null;
+function carHTML(){
+  return `<section id="car" hidden aria-label="Car screen"><div class="car-top"><button type="button" class="round" data-do="carClose" aria-label="Close the car screen">${IC.x}</button><i class="lamp" aria-hidden="true">On air</i></div>
+    <div class="car-t"><small></small><b></b></div>
+    <div class="car-time"><span id="cNow">0:00</span><i><i></i></i><span id="cLeft">0:00</span></div>
+    <div class="car-ctl"><button type="button" data-do="skipBack" class="car-skip"><svg viewBox="0 0 48 48"><path d="M16 13.5A15 15 0 1 1 9 26"/><path d="M9.5 7v8h8"/></svg><b class="cB">15</b></button>
+    <button type="button" data-do="toggle" class="car-pp" aria-label="Play"></button>
+    <button type="button" data-do="skipFwd" class="car-skip"><svg viewBox="0 0 48 48"><path d="M32 13.5A15 15 0 1 0 39 26"/><path d="M38.5 7v8h-8"/></svg><b class="cF">30</b></button></div>
+    <button type="button" class="car-mk" data-do="mark">${IC.mark}Save this moment</button></section>`;
+}
+async function carOpen(){
+  if(!T.e) return; closePlayer(); $('#car').hidden = false; document.body.classList.add('car-on'); carSync();
+  try{ wake = await navigator.wakeLock.request('screen'); }catch(x){ wake = null; }
+}
+function carClose(){ $('#car').hidden = true; document.body.classList.remove('car-on'); try{ wake && wake.release(); }catch(x){} wake = null; }
+document.addEventListener('visibilitychange', async () => { if(document.visibilityState === 'visible' && !$('#car').hidden && !wake){ try{ wake = await navigator.wakeLock.request('screen'); }catch(x){} } });
+function carSync(){
+  const c = $('#car'); if(!c || c.hidden || !T.e) return;
+  const e = T.e, d = gLen(), t = audio.src ? gNow() : 0;
+  $('.car-t small', c).textContent = `${PROGS[e.prog].name}, ${niceDate(e.date)}`; $('.car-t b', c).textContent = e.what ? `${e.who}: ${e.what}` : e.who;
+  $('#cNow').textContent = clock(t); $('#cLeft').textContent = '-' + clock(Math.max(0, d - t)); $('.car-time i i', c).style.width = d ? (t / d * 100) + '%' : 0;
+  $('.car-pp', c).innerHTML = audio.paused ? IC.play : IC.pause; $('.car-pp', c).setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
+  $('.cB', c).textContent = st.prefs.back; $('.cF', c).textContent = st.prefs.fwd;
+}
+
+/* ================= Your year with Art ================= */
+function yearStats(y){
+  const mine = Object.entries(st.pos).map(([id, p]) => [get(id), p]).filter(([e, p]) => e && p.at && new Date(p.at).getFullYear() === y);
+  let secs = 0; const gs = new Map(), ys = new Map(), fin = [];
+  mine.forEach(([e, p]) => { const done = played(e.id), heard = done ? (p.d || total(e)) : (p.t || 0); secs += heard; if(done) fin.push(e);
+    e.guests.forEach(g => gs.set(g, (gs.get(g) || 0) + heard)); if(e.year) ys.set(e.year, (ys.get(e.year) || 0) + heard); });
+  const top = m => [...m].sort((a, b) => b[1] - a[1])[0];
+  return { y, secs, nights:fin.length, guests:gs.size, guest:top(gs), year:top(ys), longest:fin.slice().sort((a, b) => total(b) - total(a))[0],
+    first:mine.slice().sort((a, b) => a[1].at - b[1].at)[0], marks:st.marks.filter(m => new Date(m.at).getFullYear() === y).length };
+}
+function openRecap(y){
+  y = +y || new Date().getFullYear();
+  const p = page({ title:`${y} with Art`, back:backLabel(), over:true });
+  p.el.style.setProperty('--navink', PAPER);
+  p.live = p.redraw = () => {
+    const S = yearStats(y), h = S.secs / 3600;
+    const tile = (k, v) => `<div><small>${k}</small><b>${v}</b></div>`;
+    p.sc.innerHTML = `<div class="recap-top">${posterSVG('night', 0, 'banner')}<div class="tx"><small>Your year</small><h1>${y}<br>with Art</h1></div></div>
+      ${S.secs < 60 ? `<div class="empty">${emptyArt('time')}<b>Nothing yet this year</b>Play a night and this page fills itself in.</div>` : `
+      <div class="recap-grid">${tile('Listened', `${h >= 10 ? Math.round(h) : h.toFixed(1)} hr`)}${tile('Nights finished', S.nights)}${tile('Guests heard', S.guests)}${tile('Favourite year', S.year ? S.year[0] : '?')}</div>
+      ${S.guest ? `<div class="sec"><div class="sec-h"><h2>Most-heard guest</h2></div><div class="group">${guestRow(S.guest[0])}</div><p class="sub-t">About ${dur(S.guest[1]) || 'a few minutes'} with them this year.</p></div>` : ''}
+      ${S.longest ? `<div class="sec"><div class="sec-h"><h2>Longest night you finished</h2></div><ul class="rows">${rowHTML(S.longest)}</ul></div>` : ''}
+      ${S.first ? `<div class="sec"><div class="sec-h"><h2>Where your year started</h2></div><ul class="rows">${rowHTML(S.first[0])}</ul></div>` : ''}
+      ${S.marks ? `<p class="sub-t">You saved ${plural(S.marks, 'moment')} this year.</p>` : ''}`}`;
+  };
+  p.live(); push(p);
 }
 
 /* ================= Search tab ================= */
@@ -663,6 +823,7 @@ function logHTML(){
   return `<div class="sec-h" style="margin-top:4px"><h2>Your log</h2></div>
     <div class="facts" style="margin-top:8px"><div><small>Listened</small><b>${h >= 10 ? Math.round(h) : h.toFixed(1)} hr</b></div><div><small>Nights finished</small><b>${done.size}</b></div><div><small>Guests heard</small><b>${heard.size}</b></div></div>
     ${yrs.length ? `<div class="ylog">${yrs.map(y => `<button type="button" class="yl" data-do="year" data-year="${y}"><b>${y}</b><i><i style="width:${Math.max(2, by[y][0] / by[y][1] * 100).toFixed(1)}%"></i></i><small>${by[y][0]} of ${by[y][1]}</small></button>`).join('')}</div>` : ''}
+    <div class="group" style="margin-top:14px"><button type="button" class="gi" data-do="recap" data-y="${new Date().getFullYear()}"><span>Your ${new Date().getFullYear()} with Art</span><span class="v">›</span></button></div>
     <div class="sec-h" style="margin-top:26px"><h2>History</h2></div>`;
 }
 function buildLibrary(){
@@ -675,9 +836,9 @@ function buildLibrary(){
       <div class="seg" role="tablist">${[['next','Up Next'],['dl','Downloads'],['star','Starred'],['hist','History']].map(([k, n]) => `<button type="button" role="tab" data-mode="${k}" class="${mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       ${mode === 'next' ? (l.length ? `<div class="listbar"><span>${plural(l.length, 'show')}, ${dur(l.reduce((a, e) => a + total(e), 0))}</span><button type="button" class="pill" data-do="clearQueue">Clear</button></div><ul class="rows" id="ql">${l.map(qRow).join('')}</ul>` : `<div class="empty">${emptyArt('night')}<b>Nothing lined up</b>On any show, tap ${'the Up Next button'} to add it here.</div>`)
         + `<div class="sec"><div class="group"><div class="gi"><span>Then carry on<small>Play the next night of the same programme</small></span><button type="button" class="sw" role="switch" aria-checked="${st.prefs.carryOn}" data-do="pref" data-k="carryOn" aria-label="Carry on to the next night"></button></div></div></div>`
-      : l.length ? (mode === 'hist' ? logHTML() : '') + `<p class="sub-t" style="margin-top:0">${mode === 'dl' ? `${plural(kept.size, 'show')} on this phone${usage ? ', ' + usage : ''}` : mode === 'hist' ? 'Most recent first' : 'Oldest first'}</p><ul class="rows"></ul>`
+      : (l.length || (mode === 'star' && marksHTML())) ? (mode === 'hist' ? logHTML() : '') + (mode === 'star' ? marksHTML() + (l.length && st.marks.length ? `<div class="sec-h" style="margin-top:22px"><h2>Starred shows</h2></div>` : '') : '') + (!l.length ? '' : `<p class="sub-t" style="margin-top:0">${mode === 'dl' ? `${plural(kept.size, 'show')} on this phone${usage ? ', ' + usage : ''}` : mode === 'hist' ? 'Most recent first' : 'Oldest first'}</p><ul class="rows sr"></ul>`)
       : `<div class="empty">${emptyArt({ dl:'encounters', star:'sky', hist:'time' }[mode])}<b>${{ dl:'No downloads', star:'Nothing starred', hist:'Nothing played yet' }[mode]}</b>${{ dl:'Downloaded shows play with no signal. Open a show and tap the download button.', star:'Star the nights you want to come back to.', hist:'Shows you play will appear here.' }[mode]}</div>`}`;
-    if(mode !== 'next' && l.length) fillRows($('.rows', p.sc), l);
+    if(mode !== 'next' && l.length) fillRows($('.rows.sr', p.sc), l);
     p.sc.scrollTop = y;
   };
   p.sc.addEventListener('click', ev => { const b = ev.target.closest('[data-mode]'); if(b){ mode = b.dataset.mode; p.live(); } });
@@ -696,7 +857,7 @@ function drag(ev, row, p){
   const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); const [id] = st.queue.splice(from, 1); st.queue.splice(to, 0, id); save(); p.live(); };
   addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
 }
-function addQueue(e, where){ st.queue = st.queue.filter(x => x !== e.id); if(where === 'next') st.queue.unshift(e.id); else st.queue.push(e.id); save(); refresh(); toast(where === 'next' ? 'Plays next' : 'Added to Up Next'); }
+function addQueue(e, where){ st.queue = st.queue.filter(x => x !== e.id); if(where === 'next') st.queue.unshift(e.id); else st.queue.push(e.id); save(); refresh(); setTimeout(autoFetch, 1500); toast(where === 'next' ? 'Plays next' : 'Added to Up Next'); }
 
 /* ================= Settings and about ================= */
 function openSettings(){
@@ -708,7 +869,7 @@ function openSettings(){
     <div class="gh">Playing</div><div class="group">
       <div class="gi"><span>Carry on to the next night</span><button type="button" class="sw" role="switch" aria-checked="${s.carryOn}" data-do="pref" data-k="carryOn" aria-label="Carry on to the next night"></button></div>
       <div class="gi"><span>Go back 10 seconds after a long pause</span><button type="button" class="sw" role="switch" aria-checked="${s.rewind}" data-do="pref" data-k="rewind" aria-label="Go back 10 seconds after a long pause"></button></div></div>
-    <div class="gh">Downloads</div><div class="group"><div class="gi"><span>On this phone</span><span class="v">${kept.size ? plural(kept.size, 'show') + (usage ? ', ' + usage : '') : 'None'}</span></div>${kept.size ? `<button type="button" class="gi red" data-do="dropAll">Remove all downloads</button>` : ''}</div>
+    <div class="gh">Downloads</div><div class="group"><div class="gi"><span>Download Up Next by itself<small>The next three shows in Up Next, while the app is open</small></span><button type="button" class="sw" role="switch" aria-checked="${s.autoDl}" data-do="pref" data-k="autoDl" aria-label="Download Up Next by itself"></button></div><div class="gi"><span>On this phone</span><span class="v">${kept.size ? plural(kept.size, 'show') + (usage ? ', ' + usage : '') : 'None'}</span></div>${kept.size ? `<button type="button" class="gi red" data-do="dropAll">Remove all downloads</button>` : ''}</div>
     <div class="gh">Art Bell, 1945 to 2018</div>
     <div class="about"><p>For years, millions stayed up into the small hours with one voice from Pahrump, Nevada. Art Bell took every caller seriously, let the strangest stories breathe, and made the night feel less lonely.</p>
     <p>A ham radio operator from the age of 13, he started a late-night talk show on KDWN in Las Vegas in 1978. It became Coast to Coast AM, broadcast from his own home, and turned to the unexplained. He added Dreamland and the Ghost to Ghost Halloween nights, came back with Dark Matter in 2013 and Midnight in the Desert in 2015, and died at home on 13 April 2018, aged 72.</p>
@@ -726,10 +887,10 @@ const db = { p:null,
 let kept = new Set(), usage = '';
 const fetching = new Map();
 const measure = () => { try{ navigator.storage.estimate().then(x => { usage = x.usage > 1e6 ? mb(x.usage) : ''; }); }catch(x){} };
-async function download(e){
+async function download(e, quiet){
   if(kept.has(e.id) || fetching.has(e.id)) return;
-  if(!navigator.onLine){ toast('No signal. Try again when you’re back online.'); return; }
-  fetching.set(e.id, 0); refresh(); toast('Downloading. Carry on browsing.');
+  if(!navigator.onLine){ if(!quiet) toast('No signal. Try again when you’re back online.'); return; }
+  fetching.set(e.id, 0); refresh(); if(!quiet) toast('Downloading. Carry on browsing.');
   try{ navigator.storage.persist(); }catch(x){}
   const n = e.parts.length, sizes = e.parts.map(p => p.len || 1), all = sizes.reduce((a, b) => a + b, 0); let doneW = 0;
   try{
@@ -748,8 +909,8 @@ async function download(e){
       if(!ok) throw 0;
       doneW += sizes[i];
     }
-    await db.put(e.id, n); kept.add(e.id); fetching.delete(e.id); measure(); refresh(); toast('Downloaded. It plays with no signal now.');
-  }catch(x){ fetching.delete(e.id); for(let i = 0; i < n; i++) db.del(e.id + '#' + i).catch(() => {}); refresh(); toast('That download didn’t finish. The phone may be full, or the signal dropped.', 3600); }
+    await db.put(e.id, n); kept.add(e.id); fetching.delete(e.id); measure(); refresh(); if(!quiet) toast('Downloaded. It plays with no signal now.');
+  }catch(x){ fetching.delete(e.id); for(let i = 0; i < n; i++) db.del(e.id + '#' + i).catch(() => {}); refresh(); if(!quiet) toast('That download didn’t finish. The phone may be full, or the signal dropped.', 3600); }
 }
 async function removeDownload(e){ for(let i = 0; i < e.parts.length; i++) await db.del(e.id + '#' + i).catch(() => {}); await db.del(e.id).catch(() => {}); kept.delete(e.id); measure(); refresh(); toast('Download removed'); }
 
@@ -814,6 +975,7 @@ function syncPlay(){
   $('#miniPlay').innerHTML = ic; $('#miniPlay').setAttribute('aria-label', paused ? 'Play' : 'Pause');
   player.classList.toggle('paused', paused);
   if('mediaSession' in navigator) navigator.mediaSession.playbackState = paused ? 'paused' : 'playing';
+  carSync();
 }
 function times(){
   if(!T.e) return;
@@ -821,6 +983,7 @@ function times(){
   if(!scrubbing){ const f = d ? t / d : 0; seekEl.value = Math.round(f * 1000); seekEl.style.setProperty('--p', f * 100 + '%'); $('#tNow').textContent = clock(t); $('#tLeft').textContent = '-' + clock(d - t); }
   $('#tPart').textContent = T.e.parts.length > 1 ? `Part ${T.pi + 1} of ${T.e.parts.length}` : '';
   $('.mini-bar i').style.width = d ? (t / d * 100) + '%' : 0;
+  carSync();
 }
 const toggle = () => { if(!T.e) return; if(audio.paused) audio.play().catch(() => toast('It won’t start just now. Try again in a moment.')); else audio.pause(); };
 const skip = s => { if(T.e) seekTo(gNow() + s); };
@@ -924,6 +1087,14 @@ document.addEventListener('click', ev => {
   const leave = () => { if(fromPlayer) closePlayer(); };
   switch(a.dataset.do){
     case 'tab': showTab(a.dataset.tab); break;
+    case 'start': openStart(); break;
+    case 'recap': openRecap(a.dataset.y); break;
+    case 'mark': markNow(); break;
+    case 'share': if(e) shareLink(e, 0); break;
+    case 'shareMark': { ev.stopPropagation(); const m = st.marks[+a.dataset.i], x = m && get(m.id); if(x) shareLink(x, m.t); } break;
+    case 'unmark': ev.stopPropagation(); st.marks.splice(+a.dataset.i, 1); save(); refresh(); toast('Moment deleted'); break;
+    case 'car': carOpen(); break;
+    case 'carClose': carClose(); break;
     case 'back': pop(); break;
     case 'show': if(!e) break; { const sp = topPage(); const hit = a.dataset.q && sp && sp.results ? sp.results.find(x => x.e.id === e.id) : null; openShow(e, hit ? Object.assign({ q:sp.q }, hit) : null); } break;
     case 'quickPlay': ev.stopPropagation(); if(!e) break; if(audio.dataset.id === e.id) toggle(); else load(e, true); break;
@@ -972,6 +1143,7 @@ document.addEventListener('visibilitychange', () => { if(document.hidden){ persi
 /* ================= Start ================= */
 (async function start(){
   applyTheme(); syncTools();
+  document.body.insertAdjacentHTML('beforeend', carHTML());
   const roots = { listen:buildListen(), browse:buildBrowse(), search:buildSearch(), library:buildLibrary() };
   TABS.forEach(t => push(roots[t], t));
   renderListen(roots.listen);
@@ -982,5 +1154,6 @@ document.addEventListener('visibilitychange', () => { if(document.hidden){ persi
   const last = st.last && get(st.last); if(last) load(last, false);
   loadGuests().then(() => { roots.browse.render(); refresh(); });
   setTimeout(loadIndex, 2500);
+  openFromLink(); setTimeout(autoFetch, 8000);
 })();
 if('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

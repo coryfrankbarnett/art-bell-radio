@@ -1,6 +1,6 @@
 // Overnight: keeps the app on the phone so it opens with no signal. Audio never passes through here.
-const V = 'overnight-252';
-const SHELL = ['./', './index.html', './app.css?v=252', './app.js?v=252', './fonts/bricolage.woff2', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './img/grain.png'];
+const V = 'overnight-261';
+const SHELL = ['./', './index.html', './app.css?v=261', './app.js?v=261', './fonts/bricolage.woff2', './manifest.webmanifest', './icons/apple-touch-icon.png', './icons/icon-192.png', './img/grain.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

@@ -7,6 +7,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Overnight">
+<meta property="og:title" content="Overnight: every Art Bell show">
+<meta property="og:description" content="Every night of Coast to Coast AM, Dreamland, Ghost to Ghost, Dark Matter and Midnight in the Desert with Art Bell. Search what was said, and listen.">
+<meta property="og:image" content="https://coryfrankbarnett.github.io/art-bell-radio/og.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#000000">
 <meta name="format-detection" content="telephone=no">
 <title>Overnight</title>
@@ -14,7 +19,7 @@
 <link rel="icon" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=252">
+<link rel="stylesheet" href="app.css?v=261">
 <script>
   try{ var t = ((JSON.parse(localStorage.getItem('ovn2') || '{}').prefs) || {}).theme || 'dark';
     if(t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -48,7 +53,7 @@
 </div>
 
 <section id="player" aria-label="Now playing" aria-hidden="true">
-  <div class="pl-grab"><button type="button" data-do="closePlayer" aria-label="Close the player"></button><i class="lamp" aria-hidden="true">On air</i></div>
+  <div class="pl-grab"><button type="button" class="pl-car" data-do="car" aria-label="Car screen"><svg viewBox="0 0 24 24"><path d="M4.5 17v-4.5l1.9-4.8A2 2 0 0 1 8.3 6.5h7.4a2 2 0 0 1 1.9 1.2l1.9 4.8V17M4.5 17h15M4.5 17v2.5M19.5 17v2.5M4.5 12.5h15"/><circle cx="8" cy="14.75" r="1" class="f"/><circle cx="16" cy="14.75" r="1" class="f"/></svg></button><button type="button" data-do="closePlayer" aria-label="Close the player"></button><i class="lamp" aria-hidden="true">On air</i></div>
   <div class="pl-art"></div>
   <div class="pl-info">
     <div class="pl-tx"><h2 class="pl-title"></h2><p class="pl-sub"></p></div>
@@ -66,6 +71,7 @@
   <div class="pl-tools">
     <button type="button" data-do="speed" id="tSpeed"><b>1×</b><small>Speed</small></button>
     <button type="button" data-do="sleep" id="tSleep"><svg viewBox="0 0 24 24"><path d="M19 15.5A8 8 0 0 1 8.5 5a8 8 0 1 0 10.5 10.5z"/></svg><small>Sleep</small></button>
+    <button type="button" data-do="mark"><svg viewBox="0 0 24 24"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.2-6 4.2v-16a1 1 0 0 1 1-1z"/></svg><small>Save</small></button>
     <button type="button" data-do="airplay"><svg viewBox="0 0 24 24"><path d="M6.5 17.5h-2a1.5 1.5 0 0 1-1.5-1.5V5.5A1.5 1.5 0 0 1 4.5 4h15A1.5 1.5 0 0 1 21 5.5V16a1.5 1.5 0 0 1-1.5 1.5h-2"/><path d="M7.5 21h9L12 15.5z" class="f"/></svg><small>AirPlay</small></button>
     <button type="button" data-do="openQueue"><svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M16 14v7l5.5-3.5z" class="f"/></svg><small>Up Next</small></button>
   </div>
@@ -75,6 +81,6 @@
 <section id="sheet" role="dialog" aria-modal="true" aria-hidden="true"><div class="sh-grab"></div><div class="sh-body"></div></section>
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=252" defer></script>
+<script src="app.js?v=261" defer></script>
 </body>
 </html>
