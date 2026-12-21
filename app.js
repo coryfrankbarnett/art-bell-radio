@@ -225,7 +225,7 @@ const chrono = l => l.slice().sort((a, b) => (a.date || '9999').localeCompare(b.
 function prepare(cat){
   HOSTS = {}; cat.items.forEach(it => { if(cat.hosts[it]) HOSTS[it] = cat.hosts[it]; });
   EPS = cat.eps.map(o => {
-    const item = cat.items[o.i], e = { id:item + '/' + o.f, item, file:o.f, date:o.d || '', year:(o.d || '').slice(0, 4), prog:o.s, title:o.t, who:o.h || o.t, what:o.p || '',
+    const item = cat.items[o.i], e = { id:item + '/' + o.f, item, file:o.f, date:o.d || '', year:(o.d || '').slice(0, 4), prog:o.s, title:o.t, who:/^with\s/i.test(o.p || '') ? o.t : (o.h || o.t), what:/^with\s/i.test(o.p || '') ? '' : (o.p || ''),
       length:o.l || 0, size:o.z || 0, no:o.pn || 0, guests:o.g || [], tags:o.tg || [], subjects:o.m || [], alts:(o.a || []).map(([i, f]) => ({ item:cat.items[i], file:f })) };
     e.parts = o.pt ? o.pt.map(([i, f, l]) => ({ item:cat.items[i], file:f, len:l })) : [{ item, file:o.f, len:o.l || 0 }];
     if(e.what.toLowerCase() === e.who.toLowerCase()) e.what = '';
@@ -297,7 +297,7 @@ function describe(e){
   const open = /open lines/i.test(e.title);
   let first;
   if(e.prog === 'gg') first = `Halloween on the air: the lines open for listeners’ own ghost stories${g.length ? `, with ${who}` : ''}.`;
-  else if(open && !g.length){ const theme = [e.who, e.what].find(x => x && !/^open lines$/i.test(x)); first = theme ? `Art opens the phone lines${/line$/i.test(theme) ? ' with the ' + theme : ': ' + theme}.` : 'Art opens the phone lines and takes calls on whatever comes.'; }
+  else if(open && !g.length){ const theme = [e.who, e.what].map(x => (x || '').replace(/^open lines\b\s*(?:with|[:–-])?\s*/i, '').trim()).find(Boolean); first = theme ? `Art opens the phone lines${/line$/i.test(theme) ? ' with the ' + theme : /call-?in$/i.test(theme) ? ' for the ' + theme : ': ' + theme}.` : 'Art opens the phone lines and takes calls on whatever comes.'; }
   else if(g.length && topic) first = pick([`${who} join${many ? '' : 's'} Art to talk about ${topic}.`, `Art is joined by ${who}, on ${topic}.`, `${who} ${many ? 'are' : 'is'} Art’s guest${many ? 's' : ''} for a night on ${topic}.`], 2);
   else if(g.length) first = pick([`${who} join${many ? '' : 's'} Art for the night.`, `A night with ${who}.`], 2);
   else if(topic) first = `A night on ${topic}${e.what && e.what !== topic ? ': ' + e.what : ''}.`;
@@ -594,7 +594,7 @@ function openShow(e, found, at){
     const bg = posterBg(e.look, e.seed);
     p.sc.innerHTML = `<div class="show-top" style="--c:${bg}">${epPoster(e)}</div>
       <div class="show-head"><small>${esc(PROGS[e.prog].name)}, ${esc(niceDate(e.date))}</small><h1>${esc(e.who)}</h1>${e.what ? `<p class="what">${esc(e.what)}</p>` : ''}<p class="desc">${esc(describe(e))}</p></div>
-      ${startOf(e) ? `<div class="found famous"><div><b>${esc(startOf(e).t)}</b><small>${esc(startOf(e).b)}</small></div></div>` : ''}
+      ${startOf(e) ? `<div class="found famous"><div><b>One of the famous nights</b><small>${esc(startOf(e).b)}</small></div></div>` : ''}
       ${at ? `<div class="found"><div><b>Shared from ${clock(at)}</b><small>Someone sent you this moment</small></div><button type="button" data-do="jump" data-id="${esc(e.id)}" data-t="${at + 10}">Play from there</button></div>` : ''}
       <div class="acts">
         <button type="button" class="play-btn" data-do="play" data-id="${esc(e.id)}">${live ? IC.pause : IC.play}${esc(label)}</button>
@@ -643,12 +643,12 @@ const startList = () => START.map(([d, p, t, b]) => { const e = (BYDATE.get(d) |
 const startOf = e => startList().find(x => x.e === e);
 function startShelf(){
   const S = startList(); if(!S.length) return '';
-  return `<div class="sec"><div class="sec-h"><h2>Start here</h2><button type="button" data-do="start">See all</button></div><p class="sec-p">The nights people still talk about</p><div class="shelf">${S.map(x => `<button type="button" class="card" data-do="show" data-id="${esc(x.e.id)}"><span class="pg">${epPoster(x.e)}</span><b>${esc(x.t)}</b><small>${esc(niceDate(x.e.date))}</small></button>`).join('')}</div></div>`;
+  return `<div class="sec"><div class="sec-h"><h2>Start here</h2><button type="button" data-do="start">See all</button></div><p class="sec-p">The nights people still talk about</p><div class="shelf">${S.map(x => `<button type="button" class="card" data-do="show" data-id="${esc(x.e.id)}"><span class="pg">${epPoster(x.e)}</span><b class="two">${esc(x.e.title)}</b><small>${esc(niceDate(x.e.date))}</small></button>`).join('')}</div></div>`;
 }
 function openStart(){
   const p = page({ title:'Start here', back:backLabel() });
   p.live = p.redraw = () => { const y = p.sc.scrollTop; p.sc.innerHTML = `<div class="big-t"><h1>Start here</h1></div><p class="sec-p" style="margin-top:0">The nights people still talk about, oldest first. A good way in if you’re new to Art, and a good way back if you’re not.</p>
-    <ul class="rows start-rows">${chrono(startList().map(x => x.e)).map(e => { const x = startOf(e); return `<li class="row${played(e.id) ? ' done' : ''}" data-do="show" data-id="${esc(e.id)}">${epPoster(e)}<div class="rt"><div class="r1">${esc(x.t)}</div><div class="r2 wrap">${esc(x.b)}</div><div class="r3">${metaHTML(e)}</div></div></li>`; }).join('')}</ul>`; p.sc.scrollTop = y; };
+    <ul class="rows start-rows">${chrono(startList().map(x => x.e)).map(e => { const x = startOf(e); return `<li class="row${played(e.id) ? ' done' : ''}" data-do="show" data-id="${esc(e.id)}">${epPoster(e)}<div class="rt"><div class="r1">${esc(e.title)}</div><div class="r2 wrap">${esc(x.b)}</div><div class="r3">${metaHTML(e)}</div></div></li>`; }).join('')}</ul>`; p.sc.scrollTop = y; };
   p.live(); push(p);
 }
 

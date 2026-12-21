@@ -156,10 +156,10 @@ html[data-theme="light"] .seg button.on{ background:#fff; }
 .show-head h1{ margin:4px 0 0; font-size:1.9rem; font-weight:800; letter-spacing:-.03em; line-height:1.04; }
 .show-head .what{ margin:6px 0 0; font-size:1.06rem; line-height:1.3; font-weight:600; }
 .show-head .desc{ margin:12px 0 0; font-size:.98rem; line-height:1.5; color:var(--fg); opacity:.82; max-width:36em; }
-.acts{ position:relative; z-index:1; display:grid; grid-template-columns:1fr auto auto auto auto; gap:8px; margin:18px var(--m) 0; }
+.acts{ position:relative; z-index:1; display:grid; grid-template-columns:1fr auto auto auto auto; gap:7px; margin:18px var(--m) 0; }
 .play-btn{ height:52px; border-radius:26px; background:var(--on); color:var(--onfg); font-weight:750; font-size:1.02rem; display:flex; align-items:center; justify-content:center; gap:8px; }
 .play-btn svg{ width:19px; height:19px; }
-.act{ width:48px; height:48px; border-radius:50%; background:var(--card); display:grid; place-items:center; }
+.act{ width:52px; height:52px; border-radius:50%; background:var(--card); display:grid; place-items:center; }
 .act svg{ width:22px; height:22px; }
 .act.on{ background:var(--on); color:var(--onfg); }
 .act .pc{ font-size:.72rem; font-weight:800; font-variant-numeric:tabular-nums; }
@@ -410,3 +410,4 @@ body.car-on.on-air .car-top .lamp{ display:inline-block; }
 .recap-card .empty-art{ width:64px; height:64px; margin:0; border-radius:var(--rs); flex:none; }
 .recap-card .v{ color:var(--fg2); font-size:1.3rem; padding-right:6px; }
 .show-head + .found{ margin-top:18px; }
+.card b.two{ white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
